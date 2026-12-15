@@ -1,0 +1,85 @@
+<div class="page">
+  @switch (state()) {
+    @case ('loading') {
+      <p class="status" role="status">Cargando la edición…</p>
+    }
+    @case ('empty') {
+      <section class="notice">
+        <h1>Todavía no hay edición</h1>
+        <p>La edición de hoy aún no se ha publicado. Vuelve un poco más tarde.</p>
+      </section>
+    }
+    @case ('error') {
+      <section class="notice">
+        <h1>No se ha podido cargar la edición</h1>
+        <p role="alert">Comprueba tu conexión e inténtalo de nuevo.</p>
+      </section>
+    }
+    @case ('ready') {
+      @if (edition(); as e) {
+        <header class="masthead">
+          <p class="dateline">{{ dateline() }} · Edición nº {{ e.number }}</p>
+          <h1>{{ e.title }}</h1>
+          @if (e.editorNote) {
+            <p class="note">{{ e.editorNote }}</p>
+          }
+          <p class="meta">
+            {{ e.articles.length }} piezas · unos {{ totalMinutes() }} min en total · elige cómo
+            gastar tus diez minutos
+            @if (readCount() > 0) {
+              · {{ readCount() }} leída{{ readCount() === 1 ? '' : 's' }}
+            }
+          </p>
+        </header>
+
+        @if (categories().length > 1) {
+          <div class="filters" role="group" aria-label="Filtrar por categoría">
+            <button
+              type="button"
+              [attr.aria-pressed]="filter() === null"
+              (click)="filter.set(null)"
+            >
+              Todo
+            </button>
+            @for (category of categories(); track category.slug) {
+              <button
+                type="button"
+                [attr.aria-pressed]="filter() === category.slug"
+                (click)="toggle(category.slug)"
+              >
+                {{ category.name }}
+              </button>
+            }
+          </div>
+        }
+
+        @if (lead(); as lead) {
+          <section class="lead" aria-label="Pieza principal">
+            <mb-story-card
+              [story]="card(lead)"
+              variant="lead"
+              [link]="'/hoy/' + lead.slug"
+              [read]="lead.read"
+            />
+          </section>
+        }
+
+        <section class="grid" aria-label="Piezas de la edición">
+          @for (item of rest(); track item.id) {
+            <mb-story-card
+              [story]="card(item)"
+              [variant]="item.slot === 'brief' ? 'side' : 'grid'"
+              [label]="item.slot === 'brief' ? 'Dato del día' : undefined"
+              [link]="'/hoy/' + item.slug"
+              [read]="item.read"
+            />
+          }
+        </section>
+
+        <p class="aside">
+          ¿Buscas algo que guardaste? Está en tu <a routerLink="/biblioteca">biblioteca</a>.
+        </p>
+      }
+    }
+  }
+</div>

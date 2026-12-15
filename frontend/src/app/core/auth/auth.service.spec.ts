@@ -104,10 +104,10 @@ describe('safeReturnUrl', () => {
   it.each([
     ['/perfil', '/perfil'],
     ['/edicion?x=1', '/edicion?x=1'],
-    ['//malicioso.example', '/perfil'],
-    ['/\\malicioso.example', '/perfil'],
-    ['https://malicioso.example', '/perfil'],
-    [undefined, '/perfil'],
+    ['//malicioso.example', '/hoy'],
+    ['/\\malicioso.example', '/hoy'],
+    ['https://malicioso.example', '/hoy'],
+    [undefined, '/hoy'],
   ])('%s → %s', (value, expected) => {
     expect(safeReturnUrl(value)).toBe(expected);
   });

@@ -7,8 +7,46 @@ _Última actualización: 2026-12-15_
 | M0 — Análisis y planificación | **Aprobado** por el propietario (2026-12-15) |
 | M1 — Cimientos técnicos | **Completado** y fusionado en `main` (PR #1, CI en verde) |
 | M2 — Identidad visual y sistema de diseño | **Completado** y fusionado en `main` (PR #2) |
-| M3 — Autenticación y cuentas | **Completado en local** (rama `feature/m3-autenticacion`), pendiente de revisión y commit del propietario |
-| M4 — Lectura y límite de diez minutos | Pendiente de aprobación para empezar |
+| M3 — Autenticación y cuentas | **Completado** y fusionado en `main` (PR #3) |
+| M4 — Lectura y límite de diez minutos | **Completado en local** (rama `feature/m4-lectura`), pendiente de revisión y commit del propietario |
+| M5 — Quartz, fuentes e ingesta | Pendiente de aprobación para empezar |
+
+## M4 — Lectura y límite de diez minutos (rama `feature/m4-lectura`)
+
+### Implementado y verificado
+- **Dominio:** `Article` (secciones, fuentes https, preguntas, datos clave, tiempo de lectura a 200 ppm), `ArticleWorkflow` con tabla de transiciones y puertas de publicación (sin muestra, con fuentes, `News` con fuente principal, con datos clave), `EditorialReview`, `DailyEdition` (un solo `Lead`, solo artículos aprobados/publicados), `DailyUsage` (abono con hueco máximo de 25 s y tope de 20 s por latido, sesión activa única, relevo, pausa, agotamiento), `ReadingSession` (secuencia idempotente), `UsageCalendar` (día de uso y reinicio por zona horaria efectiva), historial, guardados y respuestas.
+- **Persistencia:** migración `ReadingAndEditions` (12 tablas nuevas, enums como texto con `CHECK`, `text[]`, índice parcial «una sola edición publicada»). Concurrencia con `INSERT … ON CONFLICT` + `SELECT … FOR UPDATE` en orden sesión → uso (ADR-023).
+- **API:** `GET /editions/current`, `GET /editions/current/articles/{slug}`, `GET /reading/status`, `GET /reading/closing-summary`, `POST /reading-sessions`, `…/heartbeats`, `…/pause`, `GET /me/history`, `GET/PUT/DELETE /me/saved`, `POST /articles/{id}/questions/{qid}/answer`. Política `RequireReader`, límite `reading` por usuario, `no-store`, 403 `daily-limit-reached`, 404 sin revelar recursos ajenos. La exportación de datos incluye la lectura.
+- **Edición de demostración:** 6 artículos en español con fuentes reales (`Seed/dev-edition.json`), publicados por `ArticleWorkflow` y `EditionPublisher` con `--seed-dev-edition` (rechazado en Production con código 2, comprobado). En Docker la ejecuta el migrador del overlay de desarrollo/E2E (ADR-024).
+- **Frontend:** `/hoy` (portada con fecha, nº de edición, pieza principal, rejilla, filtro por categoría que solo cambia la vista, marca de leído, estado vacío), `/hoy/:slug` (Markdown restringido sin `innerHTML`, contexto, datos, fuentes, preguntas con primera respuesta, guardar, siguiente pieza, banda «Estás leyendo en otro lugar · Leer aquí»), `/cierre`, `/biblioteca` (historial y guardados). Temporizador en la cabecera (`role="timer"`, anuncios a 5 min, 1 min y al agotar), navegación de lector, guard que lleva a `/cierre` con el tiempo agotado y redirección a `/hoy` tras entrar. Sesión de lectura: latido cada 15 s solo con la pestaña visible, con foco e interacción en los últimos 60 s; pausa al dejar de estarlo y con `fetch keepalive` al cerrar; latido inmediato al volver.
+
+### Resultados reales de pruebas (2026-12-15)
+- `dotnet build -c Release`: 0 advertencias, 0 errores (`TreatWarningsAsErrors`).
+- `dotnet test --solution MerienelBrief.slnx`: **141/141** (dominio 74, integración 67) en 3 ejecuciones seguidas. Pruebas críticas 1–8 de `TESTING.md` §2 en verde, incluida la de 50 latidos concurrentes.
+- Frontend: `ng test` **34/34**; `ng build` sin errores; Playwright **67/67** en 3 ejecuciones completas (9 nuevas de lectura: portada, consumo, pausa por pestaña oculta / sin foco / 60 s sin interacción = prueba crítica 9, segunda pestaña con relevo, agotamiento y cierre, axe y desbordamiento a 360 y 1280 px en claro y oscuro); contraste 76/76; Prettier sin cambios pendientes.
+- E2E del stack completo en Docker (stack aislado `merienel-m4e2e`): **2/2**, incluido registro → verificación → entrar → edición sembrada → abrir la pieza principal → latido real abonado.
+- `npm audit --omit=dev`: 0 vulnerabilidades. `dotnet list package --vulnerable --include-transitive`: ninguna. gitleaks 8.30.1 sobre las carpetas cambiadas: sin hallazgos.
+- Prueba de mutación manual: con la detección de actividad anulada, la E2E de pausa falla (se restauró el código).
+
+### Problemas encontrados y resueltos
+- EF no podía enlazar constructores con listas o con parámetros de nombre distinto: constructores privados sin parámetros y renombrado a `firstReadAt`.
+- IdentityModel 8.19 no tiene `TokenValidationParameters.TimeProvider`: la caducidad del JWT se valida con el reloj de la aplicación mediante `LifetimeValidator`.
+- La prueba crítica 3 esperaba 60 s; lo correcto eran 65 s (tiempo real transcurrido) y 70 s tras el relevo. Se corrigió la expectativa, no el servidor.
+- Fallos intermitentes de toda la integración a 0 ms («The logger is already frozen»): con dos factorías de prueba, dos hosts arrancaban a la vez y se pisaban el logger estático de arranque de Serilog. La factoría construye ahora los hosts de uno en uno.
+- Una E2E de pausa era inestable bajo carga: adelantar 61 s de golpe disparaba los ticks con un latido aún en vuelo. Avanza ahora segundo a segundo y espera los latidos exactos.
+- Al cambiar de artículo en la misma pestaña, la nueva sesión quedaba «en otro lugar» hasta 25 s: ahora hereda el relevo (mismo `clientInstanceId`) con prueba de dominio e integración.
+- Espacios espurios en el texto («matiz .») por la interpolación suelta en la plantilla: el texto va en `<ng-container>`, con prueba unitaria.
+
+### Pendiente / no verificado
+- Archivo (`/archive/*`) y búsqueda: fuera de M4 (ROADMAP).
+- La purga de `reading_sessions` a 90 días llega con los jobs (M5/M9).
+- El log de arranque en pruebas muestra «relation app.data_protection_keys does not exist» antes de aplicar las migraciones; es ruido de M3, no rompe nada, sin investigar.
+- Revisión visual en dispositivos reales (solo navegador headless).
+
+### Riesgos
+- La sesión activa se decide por latidos: si una pestaña en segundo plano sigue latiendo por un navegador que no informa bien de la visibilidad, la otra verá «Leer aquí». El botón lo resuelve.
+- El texto ya descargado puede conservarse tras agotar el tiempo (riesgo aceptado, SECURITY.md).
+- Los artículos de demostración no deben llegar a producción: lo impide la comprobación de entorno y el comando solo existe en el overlay de desarrollo.
 
 ## M3 — Autenticación y cuentas (rama `feature/m3-autenticacion`)
 

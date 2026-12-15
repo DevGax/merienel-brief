@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 
 import { authGuard, guestGuard } from './core/auth/auth.guards';
+import { readingAvailableGuard } from './core/reading/reading.guards';
 
 export const routes: Routes = [
   {
@@ -68,6 +69,35 @@ export const routes: Routes = [
     data: { noindex: true },
     canActivate: [authGuard],
     loadComponent: () => import('./features/account/profile').then((m) => m.Profile),
+  },
+  // Lectura (M4): privada, solo en el cliente y sin indexar.
+  {
+    path: 'hoy',
+    title: 'La edición de hoy',
+    data: { noindex: true },
+    canActivate: [authGuard, readingAvailableGuard],
+    loadComponent: () => import('./features/edition/edition-page').then((m) => m.EditionPage),
+  },
+  {
+    path: 'hoy/:slug',
+    title: 'Artículo',
+    data: { noindex: true },
+    canActivate: [authGuard, readingAvailableGuard],
+    loadComponent: () => import('./features/article/article-page').then((m) => m.ArticlePage),
+  },
+  {
+    path: 'cierre',
+    title: 'Tu lectura de hoy',
+    data: { noindex: true },
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/closing/closing-page').then((m) => m.ClosingPage),
+  },
+  {
+    path: 'biblioteca',
+    title: 'Tu biblioteca',
+    data: { noindex: true },
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/library/library-page').then((m) => m.LibraryPage),
   },
   {
     path: '**',

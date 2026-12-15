@@ -18,6 +18,8 @@
 
 ## 2. Pruebas críticas del temporizador
 
+Implementadas en M4: 1–8 en `ReadingTimerTests` (integración, PostgreSQL real, reloj de prueba `TestClock`) y en `DailyUsageTests`/`UsageCalendarTests` (dominio); 9 en `frontend/e2e/reading.spec.ts` (Playwright con `clock` y API simulada con estado). La E2E del stack completo comprueba además un latido real a través de Caddy.
+
 1. Latidos cada 15 s durante 60 s ⇒ ~60 s consumidos (tolerancia ±2 s).
 2. Hueco de 5 min sin latidos ⇒ 0 s cobrados por el hueco.
 3. Dos sesiones simultáneas latiendo ⇒ se cobra el tiempo real una sola vez.

@@ -126,3 +126,29 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
 - **Alternativas:** outbox persistente en BD con un job de Quartz (más robusto, pero Quartz llega en M5); proveedor transaccional por API (dependencia externa innecesaria por ahora).
 - **Consecuencias:** si la API se reinicia con correos en cola, esos correos se pierden; el usuario puede pedir otro enlace. Se revisará al llegar Quartz (M5) para pasarlo a una outbox persistente. Las claves de Data Protection no están cifradas en reposo (dependen de la protección de la BD); pendiente de revisar en M9.
 
+## ADR-023 — Temporizador de lectura: bloqueo de fila, relevo por pestaña y pausa con `fetch keepalive`
+**Estado:** Aceptada · 2026-12-15 (M4)
+- **Contexto:** ARCHITECTURE §6 dejaba abiertas la estrategia de concurrencia (`xmin` o `FOR UPDATE`), cuándo empieza a contar el reloj, qué pasa al cambiar de artículo en la misma pestaña y cómo pausar al cerrar la página si el access token solo vive en memoria.
+- **Decisión:**
+  - **Bloqueo pesimista, sin reintentos.** Cada apertura, latido o pausa es una transacción: `INSERT … ON CONFLICT DO NOTHING` crea la fila de `daily_usage` y `SELECT … FOR UPDATE` la bloquea (SQL escrito a mano con `FromSql`, sin operadores LINQ encima). Latido y pausa bloquean antes la fila de la sesión; el orden es siempre sesión → uso, así que no hay interbloqueos. `daily_usage` y `reading_sessions` no usan `xmin`.
+  - **Crédito.** `credit = gap ≤ 25 s ? min(gap, 20 s) : 0`, en segundos enteros. La fracción no cobrada se conserva: `LastCreditedAt` avanza solo los segundos abonados. El abono se recorta a lo que queda y al llegar a 600 s se fija `ExhaustedAt`.
+  - **Anclaje al abrir.** Abrir una sesión ancla el reloj si no hay otra sesión viva, así que el primer latido (15 s después) ya cobra. Abrir sesiones en bucle no reinicia el ancla de una lectura en curso.
+  - **Sesión activa.** Mientras la sesión activa está viva (latido hace ≤ 25 s), las demás reciben `activeElsewhere` y no cobran. Un latido con `takeOver` («Leer aquí») toma el relevo. Si la sesión activa deja de latir, el siguiente latido de otra sesión la sustituye sin pedirlo. Abrir otro artículo **desde la misma pestaña** (mismo `clientInstanceId`, aleatorio y solo en memoria) hereda el relevo y cobra el tramo leído hasta ese momento.
+  - **Pausa.** Solo pausa la sesión activa: abona hasta ese instante y suelta el ancla. Al ocultar o cerrar la página el cliente envía la pausa con `fetch(…, {keepalive: true})` y la cabecera `Authorization`; `sendBeacon` no admite cabeceras y no hay cookie de acceso. Si la pausa se pierde, el servidor deja de cobrar en cuanto faltan latidos.
+  - **Secuencia.** Un `sequence` repetido o menor se ignora y devuelve el estado actual.
+  - **Reloj de la app en el JWT.** La validación de vida del access token usa el `TimeProvider` de la aplicación (delegado `LifetimeValidator`; la versión 8.19 de IdentityModel no tiene `TokenValidationParameters.TimeProvider`). Así las pruebas que mueven el reloj también caducan tokens.
+- **Alternativas:** concurrencia optimista con `xmin` y 3 reintentos (más código y fallos visibles con 50 latidos simultáneos); `sendBeacon` con el token en la URL o en una cookie (lo expone o rompe la regla de «token solo en memoria»); que el primer latido solo ancle (los primeros 15 s de cada lectura no contarían).
+- **Consecuencias:** las operaciones de un mismo usuario se serializan en la fila de `daily_usage`, que es justo lo que se quiere; entre usuarios no hay contención. Las pruebas de concurrencia (50 latidos en paralelo) pasan sin reintentos. Leer en dos pestañas a la vez no suma tiempo; la segunda queda en espera con «Leer aquí».
+
+## ADR-024 — Modelo de contenido de M4 y edición de demostración
+**Estado:** Aceptada · 2026-12-15 (M4)
+- **Contexto:** M4 necesita artículos y ediciones reales en la base de datos antes de que exista el pipeline de M5, sin romper la regla de que nada se publica sin fuentes ni sin pasar por `ArticleWorkflow`.
+- **Decisión:**
+  - Los enums se guardan como texto con `CHECK` generado desde el enum (`EnumCheck.Sql<T>`), igual que en M3.
+  - Las listas cortas que no se consultan por separado (`key_facts`, `options`) son `text[]` y no `jsonb`.
+  - `article_sources` guarda la cita completa (editor, título, URL https, fecha de consulta, rol) hasta que M5 añada `source_items`. Un artículo `News` exige una fuente `Primary`.
+  - `daily_editions.number` es un correlativo único («Edición nº N»). `reading_sessions.usage_date` fija el día de uso de cada sesión, para la pantalla de cierre.
+  - **Edición de demostración:** 6 artículos escritos a mano en `Seed/dev-edition.json`, con fuentes reales. El comando `--seed-dev-edition` los lleva por el workflow (Processing → PendingReview → Approved, nota «Semilla de desarrollo») y publica la edición con `EditionPublisher`. La API lo rechaza en Production (código 2). En Docker solo lo ejecuta el migrador del overlay de desarrollo y E2E (`docker-compose.mailpit.yml`, con `ASPNETCORE_ENVIRONMENT=Staging`).
+- **Alternativas:** `jsonb` para listas (sin ventaja mientras no se consulten); sembrar con una migración (prohibido: los seeds de prueba no van en migraciones, TESTING §4).
+- **Consecuencias:** la portada y el temporizador se prueban de extremo a extremo antes de M5. Los textos de demostración no son contenido generado y no deben llegar a producción, cosa que garantiza la comprobación de entorno. M5 sustituirá la cita en línea por la relación con `source_items`.
+

@@ -1,6 +1,9 @@
 using MerienelBrief.Api;
+using MerienelBrief.Api.Configuration;
+using MerienelBrief.Infrastructure.Seed;
 using MerienelBrief.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Serilog;
 
 Log.Logger = new LoggerConfiguration()
@@ -14,7 +17,10 @@ try
 
     var app = builder.Build();
 
-    if (args.Contains("--migrate", StringComparer.Ordinal))
+    var migrate = args.Contains("--migrate", StringComparer.Ordinal);
+    var seed = args.Contains("--seed-dev-edition", StringComparer.Ordinal);
+
+    if (migrate)
     {
         // Las migraciones se aplican con un comando explícito, nunca al arrancar la API (docs/DATABASE.md).
         await using var scope = app.Services.CreateAsyncScope();
@@ -22,6 +28,28 @@ try
         Log.Information("Aplicando migraciones de base de datos…");
         await db.Database.MigrateAsync();
         Log.Information("Migraciones aplicadas");
+        if (!seed)
+        {
+            return 0;
+        }
+    }
+
+    if (seed)
+    {
+        // Edición de demostración (docs/ROADMAP.md, M4): solo desarrollo y pruebas, nunca producción.
+        if (app.Environment.IsProduction())
+        {
+            Log.Error("--seed-dev-edition está prohibido en producción");
+            return 2;
+        }
+
+        await using var scope = app.Services.CreateAsyncScope();
+        var editorial = scope.ServiceProvider.GetRequiredService<IOptions<EditorialOptions>>().Value;
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow();
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(editorial.TimeZone);
+        var editionDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+        await scope.ServiceProvider.GetRequiredService<DevEditionSeeder>().SeedAsync(editionDate, CancellationToken.None);
+        Log.Information("Edición de demostración lista para {EditionDate}", editionDate);
         return 0;
     }
 

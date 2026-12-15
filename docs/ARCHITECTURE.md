@@ -107,27 +107,27 @@ Servidor como autoridad; sin doble contabilización; robusto ante pestañas, dis
 
 ### 6.2 Modelo
 
-- `DailyUsage (UserId, UsageDate)` — PK compuesta. `UsageDate` = fecha local del usuario según su zona horaria efectiva. Campos: `ConsumedSeconds` (0–600), `LastCreditedAt` (timestamptz, reloj del servidor), `ActiveSessionId`, `ExhaustedAt`, `xmin` como token de concurrencia.
-- `ReadingSession` — una por (usuario, pestaña/dispositivo, artículo abierto). Campos: `Id`, `UserId`, `ArticleId`, `EditionId`, `Kind` (`DailyEdition | Archive`), `StartedAt`, `LastHeartbeatAt`, `LastSequence`, `CreditedSeconds`, `EndedAt`, `ClientInstanceId`.
+- `DailyUsage (UserId, UsageDate)` — PK compuesta. `UsageDate` = fecha local del usuario según su zona horaria efectiva. Campos: `ConsumedSeconds` (0–600), `LastCreditedAt` (timestamptz, reloj del servidor), `ActiveSessionId`, `ExhaustedAt`. Sin `xmin`: la fila se bloquea con `FOR UPDATE` (ADR-023).
+- `ReadingSession` — una por (usuario, pestaña/dispositivo, artículo abierto). Campos: `Id`, `UserId`, `ArticleId`, `EditionId`, `Kind` (`DailyEdition | Archive`), `UsageDate`, `StartedAt`, `LastHeartbeatAt`, `LastSequence`, `CreditedSeconds`, `ClientInstanceId` (aleatorio por pestaña, solo en memoria del cliente).
 
 ### 6.3 Protocolo
 
-1. **Abrir** `POST /api/v1/reading-sessions {articleId}` → el servidor valida que el artículo pertenece a la edición vigente (o al archivo, según política), que queda tiempo, y devuelve `{sessionId, remainingSeconds, heartbeatIntervalSeconds: 15, serverTime}`. No acredita tiempo.
-2. **Latido** `POST /api/v1/reading-sessions/{id}/heartbeats {sequence, activeSinceLast: bool}` solo cuando el cliente considera al usuario *activo*:
+1. **Abrir** `POST /api/v1/reading-sessions {articleId}` → el servidor valida que el artículo pertenece a la edición vigente (o al archivo, según política), que queda tiempo, y devuelve `{sessionId, heartbeatIntervalSeconds: 15, inactivityThresholdSeconds: 60, status}`. No acredita tiempo, pero ancla el reloj si no hay otra sesión viva (el primer latido ya cobra). Si la sesión activa es de la misma pestaña (cambio de artículo), la nueva hereda el relevo.
+2. **Latido** `POST /api/v1/reading-sessions/{id}/heartbeats {sequence, takeOver, reachedEnd}` solo cuando el cliente considera al usuario *activo*:
    - `document.visibilityState === 'visible'` **y** ventana con foco **y** interacción (scroll, puntero, tecla, toque) en los últimos 60 s, o el artículo avanzó en pantalla.
-   - Si deja de estar activo, el cliente deja de latir (y envía `POST …/pause` best-effort con `navigator.sendBeacon` en `visibilitychange`/`pagehide`).
+   - Si deja de estar activo, el cliente deja de latir y envía `POST …/pause`. Al cerrar la página (`pagehide`) la pausa sale con `fetch(…, {keepalive: true})` y la cabecera `Authorization`: `sendBeacon` no admite cabeceras y el token solo vive en memoria. Al volver a estar activo, late enseguida.
 3. **Crédito en servidor** (una única sentencia transaccional por latido):
    ```
    gap    = now_server − DailyUsage.LastCreditedAt
    credit = gap ≤ MaxGap(25 s) ? min(gap, MaxCredit(20 s)) : 0      -- huecos largos = inactividad, no se cobran
    ConsumedSeconds = min(600, ConsumedSeconds + credit)
-   LastCreditedAt  = now_server
+   LastCreditedAt += credit   -- la fracción de segundo no cobrada se conserva
    ```
    El crédito se calcula contra la **línea temporal del usuario** (`DailyUsage.LastCreditedAt`), no de la sesión: dos pestañas latiendo a la vez **no** suman el doble, porque cada latido solo cobra el tiempo transcurrido desde el último latido de *cualquier* sesión. El primer latido tras un hueco solo "ancla" el reloj.
 4. **Idempotencia:** `sequence` monotónica por sesión; latidos con `sequence ≤ LastSequence` se ignoran y devuelven el estado actual. Reintentos de red no cobran dos veces.
-5. **Concurrencia:** `UPDATE … WHERE xmin = @token` (concurrencia optimista de Npgsql) o `SELECT … FOR UPDATE` sobre la fila `DailyUsage`; en conflicto se reintenta hasta 3 veces. Hay test de carga con N latidos paralelos que verifica `ConsumedSeconds ≤ tiempo real transcurrido`.
-6. **Sesión activa única:** el latido más reciente fija `ActiveSessionId`. Las demás sesiones reciben `state: "ActiveElsewhere"` y su UI muestra "Lectura en curso en otra pestaña/dispositivo" con botón "Leer aquí" (que simplemente empieza a latir y toma el relevo).
-7. **Respuesta de latido:** `{remainingSeconds, state: Active|ActiveElsewhere|Exhausted, serverTime}`. El temporizador visual del cliente interpola entre latidos, pero **se corrige siempre** con `remainingSeconds` del servidor.
+5. **Concurrencia (ADR-023):** cada operación es una transacción que crea la fila con `INSERT … ON CONFLICT DO NOTHING` y la bloquea con `SELECT … FOR UPDATE`; latido y pausa bloquean antes la sesión (orden sesión → uso). Sin reintentos. La prueba crítica 5 lanza 50 latidos en paralelo y verifica `ConsumedSeconds ≤ tiempo real transcurrido`.
+6. **Sesión activa única:** el latido más reciente fija `ActiveSessionId`. Las demás sesiones reciben `state: "ActiveElsewhere"` y su UI muestra "Lectura en curso en otra pestaña/dispositivo" con botón "Leer aquí" (un latido con `takeOver: true`). Si la sesión activa deja de latir más de 25 s, el siguiente latido de otra sesión toma el relevo sin pedirlo.
+7. **Respuesta de latido:** `ReadingStatus` `{remainingSeconds, consumedSeconds, state: available|active|activeElsewhere|exhausted, usageDate, resetsAt, serverTime}`. El temporizador visual del cliente interpola entre latidos, pero **se corrige siempre** con `remainingSeconds` del servidor.
 8. **Agotamiento:** al llegar a 600 s, `ExhaustedAt = now`; latidos y aperturas devuelven `Exhausted`; los endpoints de cuerpo de artículo de la edición devuelven `403` con `ProblemDetails` tipo `daily-limit-reached`. El cliente navega a la pantalla de cierre.
 9. **Entrega de contenido:** el cuerpo del artículo de la edición solo se sirve vía `GET /api/v1/editions/current/articles/{id}` si quedan segundos; no está en el HTML ni en caché pública (`Cache-Control: private, no-store`).
 10. **Reinicio diario:** `UsageDate` se calcula en servidor con la zona horaria del perfil (`TimeZoneInfo` IANA). Cambiar la zona horaria se limita (efectiva desde el día siguiente y como máximo una vez cada 7 días) para impedir "ganar" días.

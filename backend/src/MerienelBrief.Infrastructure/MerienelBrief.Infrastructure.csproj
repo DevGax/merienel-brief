@@ -14,5 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Identity\common-passwords.txt" LogicalName="MerienelBrief.common-passwords.txt" />
+    <EmbeddedResource Include="Seed\dev-edition.json" LogicalName="MerienelBrief.dev-edition.json" />
   </ItemGroup>
 </Project>

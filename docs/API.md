@@ -33,13 +33,17 @@ Enlaces de los correos: `{Auth:PublicBaseUrl}/verificar-email?u=<userId>&t=<toke
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/editions/current` | Edición vigente: metadatos y tarjetas (titular, resumen, categoría, tiempo estimado). Sin cuerpos. |
-| GET | `/editions/current/articles/{slug}` | Cuerpo completo. `403 daily-limit-reached` si no queda tiempo. |
-| GET | `/reading/status` | `{remainingSeconds, consumedSeconds, state, usageDate, resetsAt}` |
-| POST | `/reading-sessions` | Abre sesión `{articleId}` → `{sessionId, remainingSeconds, heartbeatIntervalSeconds, serverTime}` |
-| POST | `/reading-sessions/{id}/heartbeats` | `{sequence}` → `{remainingSeconds, state}`. Idempotente por `sequence`. |
-| POST | `/reading-sessions/{id}/pause` | Best-effort (sendBeacon). |
-| GET | `/reading/closing-summary` | Datos de la pantalla de cierre: artículos leídos hoy, datos clave, próxima edición. |
+Implementado en M4 (ADR-023). Todas las respuestas llevan `Cache-Control: private, no-store`. Los endpoints de sesiones de lectura tienen un límite por usuario (`reading`, 60/min por defecto). El estado de lectura (`ReadingStatus`) es `{remainingSeconds, consumedSeconds, state: available|active|activeElsewhere|exhausted, usageDate, resetsAt, serverTime}`.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| GET | `/editions/current` | Edición vigente: `{id, editionDate, number, kind, title, editorNote, publishedAt, articles[]}`. Cada tarjeta: titular, subtítulo, resumen, categoría, `slot`, tiempo estimado, `read` y `saved` del usuario. Sin cuerpos. `404 no-edition` si no hay edición publicada. |
+| GET | `/editions/current/articles/{slug}` | Cuerpo completo con secciones, contexto, datos clave, fuentes, preguntas (sin la respuesta correcta hasta responder), `saved` y `next`. `403 daily-limit-reached` si no queda tiempo; `404` si no está en la edición. |
+| GET | `/reading/status` | `ReadingStatus`. No crea ni cobra nada. |
+| POST | `/reading-sessions` | `{articleId, clientInstanceId?}` → `201 {sessionId, heartbeatIntervalSeconds: 15, inactivityThresholdSeconds: 60, status}`. `403 daily-limit-reached` si no queda tiempo; `404 article-not-in-edition`. |
+| POST | `/reading-sessions/{id}/heartbeats` | `{sequence (>0), takeOver, reachedEnd}` → `ReadingStatus`. Idempotente por `sequence`. `takeOver` = «Leer aquí». `404` si la sesión es de otro usuario. |
+| POST | `/reading-sessions/{id}/pause` | Sin cuerpo → `ReadingStatus`. El cliente la envía con `fetch keepalive` al ocultar o cerrar la página. |
+| GET | `/reading/closing-summary` | `{status, articles[], learned[], answers[]}`: artículos con tiempo abonado hoy, hasta 5 datos clave (2 por artículo) y las respuestas del día. |
 | GET | `/archive/editions` | Ediciones anteriores (paginado). |
 | GET | `/archive/editions/{date}` | Tarjetas de una edición pasada. |
 | GET | `/archive/articles/{slug}` | Cuerpo de artículo de archivo; sujeto a `ArchiveReadingPolicy`. |
@@ -52,10 +56,10 @@ Enlaces de los correos: `{Auth:PublicBaseUrl}/verificar-email?u=<userId>&t=<toke
 |---|---|
 | GET | `/me` · PATCH `/me` `{displayName?, timeZone?}` (zona horaria: entra en vigor a la medianoche siguiente de la zona actual, máx. 1 cambio cada 7 días → 422 `time-zone-change-too-soon`; pedir la zona actual cancela un cambio pendiente) · DELETE `/me` `{password}` (borrado de cuenta; 400 `wrong-password`) — *implementados en M3* |
 | GET/PUT | `/me/preferences` `{theme: system/light/dark, fontScalePercent 90–150, reducedMotion, preferredCategoryIds}` — *M3* |
-| GET | `/me/history` |
-| GET | `/me/saved` · PUT/DELETE `/me/saved/{articleId}` |
-| GET | `/articles/{id}/questions` · POST `/articles/{id}/questions/{qid}/answer` |
-| GET | `/me/export` (datos personales, RGPD; JSON descargable) — *M3* |
+| GET | `/me/history` — artículos leídos, del más reciente al más antiguo (`readSeconds`, `completed`, `inCurrentEdition`) — *M4* |
+| GET | `/me/saved` · PUT/DELETE `/me/saved/{articleId}` (idempotentes, 204; 404 si el artículo no está publicado) — *M4* |
+| POST | `/articles/{id}/questions/{qid}/answer` `{selectedOption}` → `{selectedOption, isCorrect, correctOption, explanation}`. Exige haber abierto el artículo; solo cuenta la primera respuesta. Las preguntas llegan dentro del cuerpo del artículo (no hay `GET …/questions`) — *M4* |
+| GET | `/me/export` (datos personales, RGPD; JSON descargable; desde M4 incluye historial, guardados y respuestas) — *M3* |
 
 ## Administración — roles `Editor` / `Admin`
 

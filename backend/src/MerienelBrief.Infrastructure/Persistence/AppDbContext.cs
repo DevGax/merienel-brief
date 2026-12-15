@@ -1,6 +1,10 @@
 using MerienelBrief.Application.Abstractions;
 using MerienelBrief.Domain.Accounts;
+using MerienelBrief.Domain.Articles;
 using MerienelBrief.Domain.Catalog;
+using MerienelBrief.Domain.Editions;
+using MerienelBrief.Domain.Library;
+using MerienelBrief.Domain.Reading;
 using MerienelBrief.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -20,6 +24,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<UserPreferences> UserPreferences => Set<UserPreferences>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    public DbSet<Article> Articles => Set<Article>();
+
+    public DbSet<ArticleQuestion> ArticleQuestions => Set<ArticleQuestion>();
+
+    public DbSet<EditorialReview> EditorialReviews => Set<EditorialReview>();
+
+    public DbSet<DailyEdition> DailyEditions => Set<DailyEdition>();
+
+    public DbSet<DailyUsage> DailyUsage => Set<DailyUsage>();
+
+    public DbSet<ReadingSession> ReadingSessions => Set<ReadingSession>();
+
+    public DbSet<ReadingHistoryEntry> ReadingHistory => Set<ReadingHistoryEntry>();
+
+    public DbSet<SavedArticle> SavedArticles => Set<SavedArticle>();
+
+    public DbSet<QuestionAnswer> QuestionAnswers => Set<QuestionAnswer>();
 
     /// <summary>Claves de Data Protection compartidas por todas las instancias (tokens de email y de restablecimiento).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
