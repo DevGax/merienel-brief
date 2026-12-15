@@ -64,13 +64,44 @@ jobs:
       - run: npm audit --audit-level=high --omit=dev
 
   docker:
-    name: Imágenes Docker
+    name: Imágenes Docker y E2E del stack completo
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: docker build --target api -t merienel/api:ci backend
       - run: docker build --target worker -t merienel/worker:ci backend
-      - run: docker build --target web -t merienel/web:ci frontend
+      # Secretos de un solo uso generados en el propio job (nunca se guardan).
+      - name: Preparar deploy/.env
+        run: |
+          cp deploy/.env.example deploy/.env
+          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" deploy/.env
+          sed -i "s|^JWT_SIGNING_KEY=.*|JWT_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')|" deploy/.env
+      - name: Levantar el stack (API, web, PostgreSQL, Mailpit)
+        run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml up -d --build --wait
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run e2e:fullstack
+        working-directory: frontend
+        env:
+          CI: 'true'
+      - name: Logs del stack
+        if: failure()
+        run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml logs --no-color
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-fullstack
+          path: frontend/playwright-report-fullstack
+          retention-days: 7
+      - name: Parar el stack
+        if: always()
+        run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml down -v
 
   secrets:
     name: Escaneo de secretos

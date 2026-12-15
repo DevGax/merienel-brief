@@ -1,6 +1,6 @@
 # Seguridad
 
-> Estado: **propuesta**. Cada control se marcará como implementado/verificado en `PROGRESS.md` cuando exista prueba que lo respalde.
+> Estado: §1, §2 y la parte de cabeceras, CORS y rate limiting de §3 están **implementados en M3** y verificados con pruebas (ver `PROGRESS.md`). El resto sigue siendo propuesta hasta su hito.
 
 ## 1. Autenticación
 
@@ -12,23 +12,27 @@
 | Refresh token en cookie | `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 30 días, **rotación** en cada uso, almacenado como hash, **detección de reutilización** (si se usa uno ya rotado ⇒ se revoca toda la familia) | Sesión persistente segura sin exponer el token a JS |
 | CSRF | Solo los endpoints que leen la cookie (`/auth/refresh`, `/auth/logout`) son vulnerables: `SameSite=Strict` + mismo origen + cabecera obligatoria `X-CSRF` (no enviable cross-site sin preflight CORS) | Defensa en profundidad |
 | Verificación de email obligatoria para iniciar sesión | | Evita cuentas con emails ajenos |
-| Política de contraseñas | Mín. 12 caracteres, sin reglas de composición arbitrarias, comprobación contra lista de contraseñas comunes (local, sin enviar a terceros) | Recomendaciones NIST 800-63B |
-| Respuestas no enumerables | Registro / olvido de contraseña responden igual exista o no el email | |
-| Reset de contraseña ⇒ revoca todos los refresh tokens | | |
+| Política de contraseñas | Entre 12 y 128 caracteres, sin reglas de composición, rechazo de contraseñas comunes (lista local embebida, sin enviar a terceros), de patrones repetitivos y de las que contienen «merienel» o la parte local del email | Recomendaciones NIST 800-63B |
+| Respuestas no enumerables | Registro, reenvío de verificación y olvido de contraseña responden igual exista o no el email; el correo se envía fuera de la petición (ADR-022), así que el tiempo de respuesta tampoco lo delata. Si el email ya tiene cuenta confirmada, se avisa al titular por correo | |
+| Inicio de sesión | Mismo 401 para contraseña incorrecta, email inexistente y cuenta bloqueada; con email desconocido se verifica igualmente un hash ficticio. Bloqueo de 15 min tras 5 intentos fallidos | Evita enumeración por respuesta o por tiempo |
+| Reset de contraseña ⇒ revoca todos los refresh tokens | Cambio de contraseña ⇒ revoca todos salvo la sesión actual. Ambos avisan por correo | |
+
+**Implementación (M3):** detalles y alternativas en ADR-021. Margen de 30 s para tokens recién rotados (carrera entre pestañas).
 
 ## 2. Autorización
 
 - Roles `Reader`, `Editor`, `Admin` con políticas nombradas (`RequireEditor`, `RequireAdmin`). **Deny by default**: fallback policy = usuario autenticado; los endpoints públicos se marcan explícitamente `[AllowAnonymous]`.
-- Test de integración que recorre **todos** los endpoints registrados y comprueba que ninguno queda expuesto sin política (salvo lista blanca).
+- Test de integración que recorre **todos** los endpoints registrados y comprueba que ninguno queda expuesto sin política (salvo lista blanca). *(Implementado: `EndpointAuthorizationTests`.)*
+- Las rutas inexistentes responden 404 ProblemDetails también a anónimos (endpoint comodín público), para no revelar qué rutas existen.
 - Los guards de Angular son UX; la autorización real está siempre en la API.
 
 ## 3. Protección de la aplicación
 
 - **XSS:** Angular escapa por defecto; el cuerpo de artículos se guarda en Markdown, se renderiza a HTML en servidor con sanitizador de lista blanca y se marca como seguro solo tras sanitizar. Prohibido `bypassSecurityTrust*` salvo en el componente de render de artículo (revisado). CSP estricta en Caddy: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: <cdn imágenes>; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` (sin inline; Angular compatible con CSP vía `ngCspNonce` si fuese necesario).
-- **Cabeceras:** HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` restrictiva.
-- **CORS:** en producción no se habilita (mismo origen). En desarrollo, solo `http://localhost:4200`.
-- **Rate limiting:** ASP.NET Core RateLimiter por IP y por usuario (auth, heartbeats, búsqueda, admin).
-- **Validación de entrada:** FluentValidation en todos los DTOs; límites de tamaño de cuerpo; paginación acotada.
+- **Cabeceras (Caddy, verificadas en la E2E del stack):** HSTS (efectiva solo con TLS), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` restrictiva, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`, sin cabecera `Server`. La API añade `Cache-Control: private, no-store` en auth y `/me`.
+- **CORS:** no se habilita en ningún entorno: producción es mismo origen (Caddy) y en desarrollo `ng serve` hace de proxy de `/api`. Probado que un preflight de otro origen no recibe `Access-Control-Allow-Origin`.
+- **Rate limiting:** ASP.NET Core RateLimiter por IP (ventana fija de 1 min): `auth-strict` 10/min (registro, verificación, reenvío, login, olvido, restablecimiento, cambio de contraseña) y `auth-session` 60/min (refresh, logout); configurables en `RateLimiting:*`. Respuesta 429 ProblemDetails con `Retry-After`. La IP real llega de Caddy por `X-Forwarded-For`, en el que solo se confía desde la red interna del stack (`Network:TrustedProxies`). Pendiente: límites por email/usuario y los de latidos, búsqueda y admin en sus hitos.
+- **Validación de entrada:** FluentValidation en todos los DTOs (filtro global que responde 400 `application/problem+json` con errores por campo); límites de tamaño de cuerpo; paginación acotada.
 - **SQL:** solo EF Core / consultas parametrizadas.
 - **SSRF:** las URLs de fuentes solo las da de alta un Admin; el cliente HTTP del Worker bloquea IPs privadas/loopback/metadata, solo `https`, tamaño y tiempo máximos.
 - **Inyección de prompts:** contenido de feeds tratado como datos (ver `AI_INTEGRATION.md` §5); la salida de IA nunca se ejecuta ni se interpreta como HTML sin sanitizar; los artículos no se publican sin pasar puertas de calidad.
@@ -39,12 +43,12 @@
 - Nunca en el repo. `.env.example` con nombres y sin valores; `.gitignore` cubre `.env`, `appsettings.*.local.json`, `*.pfx`.
 - Desarrollo: `dotnet user-secrets` y `.env` local. Producción: variables de entorno / Docker secrets en el servidor, con permisos restringidos.
 - Escaneo de secretos (gitleaks) en CI antes de cada merge.
-- Clave de firma JWT, clave de API de Anthropic, contraseña de BD y SMTP: rotables sin cambiar código.
+- Clave de firma JWT, clave de API de Anthropic, contraseña de BD y SMTP: rotables sin cambiar código. En el stack: `JWT_SIGNING_KEY`, `SMTP_*` y `POSTGRES_PASSWORD` en `deploy/.env` (no versionado); el CI genera valores de un solo uso.
 
 ## 5. Datos personales (RGPD)
 
 - Datos mínimos: email, nombre visible opcional, zona horaria, preferencias, actividad de lectura.
-- Exportación (`/me/export`) y borrado de cuenta (`DELETE /me`) con borrado en cascada; `audit_logs` anonimiza el actor.
+- Exportación (`/me/export`, JSON descargable sin hashes ni tokens) y borrado de cuenta (`DELETE /me`, exige la contraseña) con borrado físico en cascada (sesiones, preferencias). *(Implementado en M3.)* La anonimización del actor en `audit_logs` llega con esa tabla (M7).
 - Retención: sesiones de lectura 90 días; `daily_usage` 13 meses (agregado); logs 30 días.
 - Sin analítica de terceros ni píxeles; fuentes tipográficas autoalojadas (sin peticiones a Google Fonts).
 - Política de privacidad y términos redactados a partir del comportamiento real; **revisión legal recomendada** antes de producción.

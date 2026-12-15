@@ -7,11 +7,16 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		X-Frame-Options "DENY"
+		Cross-Origin-Opener-Policy "same-origin"
+		# Solo tiene efecto sobre HTTPS (producción); los navegadores la ignoran en HTTP.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
 
 	# API y comprobación de vida (la de "ready" no se publica).
+	# Caddy no confía en X-Forwarded-For entrante: lo sustituye por la IP real del cliente,
+	# que la API usa para los límites de peticiones (docs/SECURITY.md §5).
 	handle /api/* {
 		reverse_proxy {$API_UPSTREAM:api:8080}
 	}

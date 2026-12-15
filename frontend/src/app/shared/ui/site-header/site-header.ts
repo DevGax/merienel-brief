@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
+import { AuthService } from '../../../core/auth/auth.service';
 import { ThemeToggle } from '../theme-toggle/theme-toggle';
 import { Wordmark } from '../wordmark/wordmark';
 
@@ -18,6 +19,13 @@ import { Wordmark } from '../wordmark/wordmark';
         <a routerLink="/concepto" routerLinkActive="active" ariaCurrentWhenActive="page"
           >El concepto</a
         >
+        @if (auth.isAuthenticated()) {
+          <a routerLink="/perfil" routerLinkActive="active" ariaCurrentWhenActive="page"
+            >Tu cuenta</a
+          >
+        } @else {
+          <a routerLink="/entrar" routerLinkActive="active" ariaCurrentWhenActive="page">Entrar</a>
+        }
         <mb-theme-toggle />
       </nav>
     </header>
@@ -58,6 +66,20 @@ import { Wordmark } from '../wordmark/wordmark';
       text-decoration: underline;
       text-decoration-thickness: 1px;
     }
+    /* Móvil estrecho: la navegación baja a su propia fila bajo la cabecera (sin encoger objetivos táctiles). */
+    @media (max-width: 30rem) {
+      .bar {
+        flex-wrap: wrap;
+        row-gap: 0;
+      }
+      nav {
+        inline-size: 100%;
+        margin-inline-start: calc(-1 * var(--sp-2));
+      }
+      nav mb-theme-toggle {
+        margin-inline-start: auto;
+      }
+    }
     .skip-link {
       position: absolute;
       inset-inline-start: var(--sp-4);
@@ -73,4 +95,6 @@ import { Wordmark } from '../wordmark/wordmark';
     }
   `,
 })
-export class SiteHeader {}
+export class SiteHeader {
+  protected readonly auth = inject(AuthService);
+}

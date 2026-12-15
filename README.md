@@ -13,11 +13,11 @@ Publicación digital de microaprendizaje: una edición diaria, la misma para tod
 ## Arranque rápido (stack completo en Docker)
 
 ```
-cp deploy/.env.example deploy/.env      # y pon una contraseña en POSTGRES_PASSWORD
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
+cp deploy/.env.example deploy/.env      # rellena POSTGRES_PASSWORD y JWT_SIGNING_KEY (openssl rand -base64 48)
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml up -d --build
 ```
 
-Abre http://localhost:8080. El servicio `migrator` aplica las migraciones y termina; después arrancan `api` y `web` (Caddy).
+Abre http://localhost:8080. El servicio `migrator` aplica las migraciones y termina; después arrancan `api` y `web` (Caddy). Con `docker-compose.mailpit.yml`, los correos (verificación, contraseña) se ven en http://localhost:8025 y no salen a Internet; en producción se omite y se configuran `SMTP_*` reales.
 
 ## Desarrollo local
 
@@ -29,6 +29,7 @@ dotnet tool restore
 dotnet user-secrets --project src/MerienelBrief.Api set "Database:ConnectionString" "Host=localhost;Port=5432;Database=merienel;Username=merienel;Password=<la de deploy/.env>"
 dotnet run --project src/MerienelBrief.Api -- --migrate    # aplica migraciones y sale
 dotnet run --project src/MerienelBrief.Api                 # http://localhost:5080 · Swagger en /swagger
+# En Development el correo va a Mailpit (localhost:1025) y, sin Auth:Jwt:SigningKey, se usa una clave efímera.
 
 cd frontend
 npm ci
@@ -42,6 +43,7 @@ cd backend  && dotnet test --solution MerienelBrief.slnx
 cd frontend && npm test
 cd frontend && npm run check:contrast
 cd frontend && npx ng build && npm run e2e   # la primera vez: npx playwright install chromium
+cd frontend && npm run e2e:fullstack         # contra el stack Docker con Mailpit (ver arriba)
 ```
 
 Los recursos de marca (logotipo, monograma, favicons) se generan con `tools/brand/build_brand.py`; ver su cabecera.

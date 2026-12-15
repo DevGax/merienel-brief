@@ -1,79 +1,18 @@
-import AxeBuilder from '@axe-core/playwright';
-import { Page, expect, test as base } from '@playwright/test';
+import {
+  WIDTHS,
+  expect,
+  expectNoHorizontalScroll,
+  expectNoSeriousViolations,
+  mockApi,
+  test,
+} from './support';
 
-/** Cada prueba falla si la página registra errores en consola (incluidas violaciones de CSP). */
-const test = base.extend<{ consoleErrors: string[] }>({
-  consoleErrors: [
-    async ({ page }, use) => {
-      const errors: string[] = [];
-      page.on('console', (msg) => {
-        if (msg.type() === 'error') errors.push(msg.text());
-      });
-      page.on('pageerror', (err) => errors.push(err.message));
-      await use(errors);
-      expect(errors).toEqual([]);
-    },
-    { auto: true },
-  ],
-});
-
-const CATEGORIES = [
-  {
-    id: '1',
-    slug: 'historia',
-    name: 'Historia y civilizaciones',
-    description: 'Pueblos, imperios y momentos que explican el presente.',
-    sortOrder: 3,
-    accentToken: 'cat-historia',
-  },
-  {
-    id: '2',
-    slug: 'ciencia',
-    name: 'Ciencia y descubrimientos',
-    description: 'Hallazgos, experimentos y las preguntas que siguen abiertas.',
-    sortOrder: 5,
-    accentToken: 'cat-ciencia',
-  },
-  {
-    id: '3',
-    slug: 'curiosidades',
-    name: 'Curiosidades y conocimientos generales',
-    description: 'Lo sorprendente y lo inesperado.',
-    sortOrder: 12,
-    accentToken: 'cat-curiosidades',
-  },
-];
-
-const WIDTHS = [360, 768, 1280, 1920] as const;
 const PAGES = [
   { path: '/', h1: 'Diez minutos al día.' },
   { path: '/concepto', h1: 'Una publicación con principio y final' },
   { path: '/privacidad', h1: 'Política de privacidad' },
   { path: '/terminos', h1: 'Términos de uso' },
 ] as const;
-
-async function mockApi(page: Page) {
-  await page.route('**/api/v1/categories', (route) => route.fulfill({ json: CATEGORIES }));
-}
-
-async function expectNoSeriousViolations(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  const serious = results.violations.filter(
-    (v) => v.impact === 'serious' || v.impact === 'critical',
-  );
-  expect(
-    serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
-  ).toEqual([]);
-}
-
-async function expectNoHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-}
 
 for (const width of WIDTHS) {
   test.describe(`${width}px`, () => {

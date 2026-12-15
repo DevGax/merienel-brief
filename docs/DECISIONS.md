@@ -105,3 +105,24 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
 **Estado:** Aceptada · 2026-12-15 (M1)
 - **Contexto:** con xUnit v3 y el SDK de .NET 10, `dotnet test` en modo VSTest ya no está soportado.
 - **Decisión:** `global.json` declara `"test": { "runner": "Microsoft.Testing.Platform" }`; se ejecuta con `dotnet test --solution MerienelBrief.slnx`.
+
+## ADR-021 — Cuentas y sesiones: Identity como adaptador, JWT corto y refresh rotatorio con margen de carrera
+**Estado:** Aceptada · 2026-12-15 (M3)
+- **Contexto:** CLAUDE.md fija access token solo en memoria, refresh en cookie `HttpOnly/Secure/SameSite=Strict` y deny-by-default. Hacía falta decidir dónde vive la lógica de cuentas, cómo se firma el token y cómo se rota el refresh sin romper varias pestañas.
+- **Decisión:**
+  - La lógica de cuentas (`AccountService`, `RefreshTokenService`, `AccessTokenIssuer`) vive en `Infrastructure/Identity` como adaptador sobre ASP.NET Core Identity (`AddIdentityCore`, sin cookies de Identity). Las reglas puras (cambio de zona horaria, preferencias) están en `Domain/Accounts` y tienen pruebas unitarias. Los controladores solo traducen HTTP.
+  - JWT HS256 de 10 min con `sub`, `jti` y `role`; sin email ni nombre. Clave `Auth:Jwt:SigningKey` (Base64, ≥ 32 bytes) por variable de entorno; si falta, en Development/Testing se genera una efímera y en producción el arranque falla.
+  - Refresh token: 32 bytes aleatorios, se guarda solo su SHA-256, 30 días, por familias. La rotación es un `UPDATE … WHERE revoked_at IS NULL` atómico, así que de N peticiones simultáneas con el mismo token solo una rota. Si se presenta un token ya rotado hace **más de 30 s**, se considera robo y se revoca toda la familia; si hace menos, se trata como una carrera entre pestañas (401 sin revocar). En el cliente, además, el refresh es de uno en uno: una sola promesa por pestaña y Web Locks entre pestañas.
+  - Cookie `mb_refresh` con `Path=/api/v1/auth`; `/auth/refresh` y `/auth/logout` exigen `X-CSRF: 1`. Sin cookie, `/auth/refresh` responde 204 (no hay sesión que recuperar) para que las páginas públicas no registren errores.
+  - El cambio de contraseña está en `/auth/change-password` (no en `/me`) para que llegue la cookie y se conserve la sesión actual mientras se cierran las demás.
+  - `IdentitySchemaVersion` fijada en `Version1` (sin passkeys), que coincide con la migración de M1.
+- **Alternativas:** JWT RS256 (útil si hubiera varios emisores; hoy no); refresh en `localStorage` (descartado, expuesto a XSS); revocar la familia ante cualquier reutilización sin margen (cerraba la sesión al abrir dos pestañas a la vez).
+- **Consecuencias:** un atacante que reutilice un token robado en los 30 s siguientes a su rotación no dispara la revocación, aunque tampoco obtiene sesión (recibe 401). La rotación de la clave JWT invalida todos los access tokens (10 min como máximo); los refresh tokens no dependen de ella.
+
+## ADR-022 — Correo saliente: cola en memoria con reintentos, SMTP con MailKit y Mailpit en desarrollo
+**Estado:** Aceptada · 2026-12-15 (M3)
+- **Contexto:** el registro y la recuperación de contraseña no deben revelar si un email existe. Enviar el correo dentro de la petición haría que el tiempo de respuesta lo delatara, y un fallo de SMTP devolvería un 500.
+- **Decisión:** los casos de uso encolan el mensaje en un `Channel` acotado (1000) y un `BackgroundService` lo envía por SMTP con MailKit, con 3 reintentos (2 s, 10 s, 30 s). Plantillas en español, texto plano + HTML. En desarrollo y en las E2E, Mailpit captura todo (`deploy/docker-compose.mailpit.yml`, `deploy/docker-compose.dev.yml`). Las claves de Data Protection (firman los enlaces de verificación y restablecimiento) se guardan en PostgreSQL (`app.data_protection_keys`), para que los enlaces sigan valiendo tras reinicios o con varias instancias.
+- **Alternativas:** outbox persistente en BD con un job de Quartz (más robusto, pero Quartz llega en M5); proveedor transaccional por API (dependencia externa innecesaria por ahora).
+- **Consecuencias:** si la API se reinicia con correos en cola, esos correos se pierden; el usuario puede pedir otro enlace. Se revisará al llegar Quartz (M5) para pasarlo a una outbox persistente. Las claves de Data Protection no están cifradas en reposo (dependen de la protección de la BD); pendiente de revisar en M9.
+

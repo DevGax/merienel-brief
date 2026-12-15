@@ -9,20 +9,25 @@
 - Autenticación: `Authorization: Bearer <access token>` (JWT, 10 min). Refresh por cookie `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`.
 - Paginación por cursor (`?cursor=&limit=`) en listados largos (historial, archivo, admin).
 - Todas las respuestas con datos de usuario: `Cache-Control: private, no-store`.
-- Rate limiting (ASP.NET Core `RateLimiter`): políticas `auth` (estricta, por IP + email), `heartbeat` (por usuario, ~6/min con ráfaga), `default`, `admin`.
+- Rate limiting (ASP.NET Core `RateLimiter`): `auth-strict` (10/min por IP) y `auth-session` (60/min por IP) implementadas en M3; `heartbeat` (por usuario, ~6/min con ráfaga), `default` y `admin` llegarán en sus hitos. Excedido: 429 con `Retry-After`.
+- Errores de validación: 400 `application/problem+json` con `type` `…/problems/validation` y `errors` por campo (nombres en camelCase).
+- Deny-by-default: todo endpoint exige `Authorization: Bearer` salvo los marcados como públicos (lista en `EndpointAuthorizationTests`). Rutas inexistentes: 404 ProblemDetails.
 
 ## Auth — rol: anónimo salvo indicación
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/auth/register` | Alta; envía email de verificación. Respuesta idéntica si el email existe (no enumeración). |
-| POST | `/auth/verify-email` | `{userId, token}` |
-| POST | `/auth/resend-verification` | Limitado por rate limit. |
-| POST | `/auth/login` | Devuelve access token + set-cookie refresh. Requiere email verificado. Bloqueo tras intentos fallidos. |
-| POST | `/auth/refresh` | Rota refresh token (detección de reutilización → revoca la familia). Requiere cabecera `X-CSRF: 1`. |
-| POST | `/auth/logout` | Revoca refresh actual. |
-| POST | `/auth/forgot-password` | Respuesta siempre 202. |
-| POST | `/auth/reset-password` | `{userId, token, newPassword}`; revoca todas las sesiones. |
+| POST | `/auth/register` | `{email, password, displayName?, timeZone}` → 202. Envía email de verificación. Respuesta idéntica si el email existe (no enumeración). 400 con errores por campo si la contraseña no cumple la política; 422 `invalid-time-zone`. |
+| POST | `/auth/verify-email` | `{userId, token}` → 204 · 400 `invalid-or-expired-link`. |
+| POST | `/auth/resend-verification` | `{email}` → 202 siempre. |
+| POST | `/auth/login` | `{email, password}` → 200 `{accessToken, accessTokenExpiresAt, user}` + `Set-Cookie: mb_refresh`. 401 `invalid-credentials` (también si está bloqueada) · 403 `email-not-verified`. |
+| POST | `/auth/refresh` | Requiere `X-CSRF: 1` (400 `csrf-header-missing`). Rota el refresh → 200 como login · 204 sin cookie · 401 `session-expired` (reutilización fuera del margen ⇒ revoca la familia y borra la cookie). |
+| POST | `/auth/logout` | Requiere `X-CSRF: 1`. Revoca la sesión actual y borra la cookie → 204. |
+| POST | `/auth/forgot-password` | `{email}` → 202 siempre. |
+| POST | `/auth/reset-password` | `{userId, token, newPassword}` → 204; confirma el email, quita el bloqueo y revoca todas las sesiones. 400 si el enlace no vale o la contraseña no cumple la política. |
+| POST | `/auth/change-password` | **Autenticado** + `X-CSRF: 1`. `{currentPassword, newPassword}` → 204; revoca las demás sesiones (no la actual). |
+
+Enlaces de los correos: `{Auth:PublicBaseUrl}/verificar-email?u=<userId>&t=<token>` y `/restablecer-contrasena?u=&t=` (token Base64url, válido 24 h).
 
 ## Edición y lectura — rol: `Reader`
 
@@ -45,12 +50,12 @@
 
 | Método | Ruta |
 |---|---|
-| GET | `/me` · PATCH `/me` (nombre, zona horaria con restricción) · DELETE `/me` (borrado de cuenta) |
-| GET/PUT | `/me/preferences` |
+| GET | `/me` · PATCH `/me` `{displayName?, timeZone?}` (zona horaria: entra en vigor a la medianoche siguiente de la zona actual, máx. 1 cambio cada 7 días → 422 `time-zone-change-too-soon`; pedir la zona actual cancela un cambio pendiente) · DELETE `/me` `{password}` (borrado de cuenta; 400 `wrong-password`) — *implementados en M3* |
+| GET/PUT | `/me/preferences` `{theme: system/light/dark, fontScalePercent 90–150, reducedMotion, preferredCategoryIds}` — *M3* |
 | GET | `/me/history` |
 | GET | `/me/saved` · PUT/DELETE `/me/saved/{articleId}` |
 | GET | `/articles/{id}/questions` · POST `/articles/{id}/questions/{qid}/answer` |
-| GET | `/me/export` (datos personales, RGPD) |
+| GET | `/me/export` (datos personales, RGPD; JSON descargable) — *M3* |
 
 ## Administración — roles `Editor` / `Admin`
 

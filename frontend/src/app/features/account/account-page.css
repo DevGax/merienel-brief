@@ -1,0 +1,42 @@
+/* Páginas de cuenta: columna estrecha con el tono editorial de las páginas de texto. */
+:host {
+  display: block;
+  max-inline-size: 34rem;
+  margin-inline: auto;
+  padding: var(--sp-8) var(--gutter) var(--sp-9);
+}
+
+.kicker {
+  margin: 0 0 var(--sp-3);
+  font-family: var(--font-sans);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--c-accent);
+}
+
+h1 {
+  font-size: var(--fs-h1);
+  font-variation-settings: 'opsz' 72;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: var(--fs-h3);
+  margin-block: var(--sp-7) var(--sp-4);
+  padding-block-start: var(--sp-5);
+  border-top: var(--rule-thin);
+}
+
+.deck {
+  color: var(--c-ink-2);
+  margin-block-end: var(--sp-6);
+}
+
+.aside {
+  margin-block-start: var(--sp-6);
+  font-family: var(--font-sans);
+  font-size: var(--fs-ui);
+  color: var(--c-ink-2);
+}

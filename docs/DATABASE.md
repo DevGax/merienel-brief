@@ -41,20 +41,23 @@ editorial_settings (clave/valor versionado)
 
 ### Identidad (`identity`)
 
-ASP.NET Core Identity con `Guid` como clave. Se usan sus tablas (`users`, `roles`, `user_roles`, `user_claims`, `user_tokens`…) renombradas a snake_case. Campos añadidos a `users`: `display_name`, `time_zone` (IANA, default config), `time_zone_changed_at`, `created_at`, `last_login_at`, `deleted_at`.
+ASP.NET Core Identity con `Guid` como clave. Se usan sus tablas (`users`, `roles`, `user_roles`, `user_claims`, `user_tokens`…) renombradas a snake_case. Campos añadidos a `users`: `display_name`, `time_zone` (IANA, default config), `time_zone_changed_at`, `pending_time_zone`, `pending_time_zone_effective_at` (cambio programado para la medianoche siguiente, M3), `created_at`, `last_login_at`, `deleted_at`. Esquema de Identity fijado en `Version1` (sin tablas de passkeys, ADR-021).
 
 Roles iniciales: `Reader`, `Editor` (revisión editorial), `Admin` (todo, incl. usuarios y configuración).
 
 | Tabla | Claves / restricciones | Índices |
 |---|---|---|
-| `refresh_tokens` | `id` PK; `user_id` FK→users ON DELETE CASCADE; `token_hash` (SHA-256), `family_id`, `expires_at`, `revoked_at`, `replaced_by_id`, `created_ip`, `user_agent` | UNIQUE(`token_hash`); (`user_id`, `revoked_at`) |
+| `identity.refresh_tokens` | `id` PK; `user_id` FK→users ON DELETE CASCADE; `token_hash` (SHA-256, hex), `family_id`, `created_at`, `expires_at`, `revoked_at`, `replaced_by_id`, `created_ip`, `user_agent` | UNIQUE(`token_hash`); (`user_id`, `revoked_at`); (`family_id`) |
+| `app.data_protection_keys` | `id` PK, `friendly_name`, `xml` | Claves de Data Protection (firman los enlaces de correo; ADR-022) |
 
 ### Preferencias
 
 | Tabla | Columnas clave | Notas |
 |---|---|---|
-| `user_preferences` | `user_id` PK/FK, `theme` (`system/light/dark`), `font_scale`, `reduced_motion` | 1:1 |
-| `user_preferred_categories` | (`user_id`, `category_id`) PK | Solo filtran navegación |
+| `user_preferences` | `user_id` PK/FK→users ON DELETE CASCADE, `theme` (`System/Light/Dark`, texto), `font_scale_percent` (CHECK 90–150), `reduced_motion` | 1:1; se crea al registrarse |
+| `user_preferred_categories` | (`user_id`, `category_id`) PK; FK→user_preferences y →categories, ambas en cascada | Solo filtran navegación |
+
+Migración de M3: `AccountsAndSessions` (solo añade estas tablas y las dos columnas de `users`).
 
 ### Catálogo
 

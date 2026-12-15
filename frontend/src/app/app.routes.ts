@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 
+import { authGuard, guestGuard } from './core/auth/auth.guards';
+
 export const routes: Routes = [
   {
     path: '',
@@ -26,6 +28,46 @@ export const routes: Routes = [
     title: 'Términos de uso',
     data: { description: 'Condiciones de uso de MERIENEL BRIEF.' },
     loadComponent: () => import('./features/legal/terms').then((m) => m.Terms),
+  },
+  // Cuenta (M3): solo en el cliente, nunca prerenderizadas ni indexables.
+  {
+    path: 'registro',
+    title: 'Crear cuenta',
+    data: { noindex: true },
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/account/register').then((m) => m.Register),
+  },
+  {
+    path: 'entrar',
+    title: 'Entrar',
+    data: { noindex: true },
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/account/login').then((m) => m.Login),
+  },
+  {
+    path: 'verificar-email',
+    title: 'Confirmar correo',
+    data: { noindex: true },
+    loadComponent: () => import('./features/account/verify-email').then((m) => m.VerifyEmail),
+  },
+  {
+    path: 'recuperar-contrasena',
+    title: 'Recuperar contraseña',
+    data: { noindex: true },
+    loadComponent: () => import('./features/account/forgot-password').then((m) => m.ForgotPassword),
+  },
+  {
+    path: 'restablecer-contrasena',
+    title: 'Nueva contraseña',
+    data: { noindex: true },
+    loadComponent: () => import('./features/account/reset-password').then((m) => m.ResetPassword),
+  },
+  {
+    path: 'perfil',
+    title: 'Tu cuenta',
+    data: { noindex: true },
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/account/profile').then((m) => m.Profile),
   },
   {
     path: '**',

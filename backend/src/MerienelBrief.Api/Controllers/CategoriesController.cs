@@ -1,4 +1,5 @@
 using MerienelBrief.Application.Catalog;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MerienelBrief.Api.Controllers;
@@ -10,8 +11,8 @@ namespace MerienelBrief.Api.Controllers;
 [Tags("Catalog")]
 public sealed class CategoriesController(CategoryQueries queries) : ControllerBase
 {
-    // Anónimo en M1 para verificar el stack extremo a extremo; en M3 se aplicará deny-by-default
-    // y se marcará explícitamente como público (la landing necesita las categorías).
+    // Público de forma explícita: la landing muestra las categorías (deny-by-default, ADR-021).
+    [AllowAnonymous]
     [HttpGet(Name = "ListCategories")]
     [ProducesResponseType<IReadOnlyList<CategoryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<CategoryDto>>> List(CancellationToken cancellationToken) =>
