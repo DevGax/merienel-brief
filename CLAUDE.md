@@ -26,6 +26,7 @@ Publicación digital de microaprendizaje: una edición diaria compartida, 600 s 
 
 ## Técnica
 - Backend: .NET 10 LTS (paquetes Microsoft en rama 10.x), ASP.NET Core, EF Core + Npgsql, Quartz.NET 4 (AdoJobStore PostgreSQL, clustered), SDK `Anthropic` oficial.
+- API con controladores `[ApiController]`, un controlador por recurso (ADR-017).
 - Capas: Api → Application → Domain; Infrastructure implementa puertos. Sin CQRS/MediatR/repositorios genéricos salvo ADR.
 - `CancellationToken` en toda E/S. Options con `ValidateOnStart`. Errores con ProblemDetails. Logging estructurado con Serilog.
 - Frontend: Angular 22, standalone, signals, lazy loading, CSS propio con tokens. Prohibido Angular Material, PrimeNG, Bootstrap y `@merienel/design-system`.

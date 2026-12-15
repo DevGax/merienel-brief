@@ -52,7 +52,7 @@ Monolito modular con **dos procesos** que comparten código y base de datos:
     MerienelBrief.Domain          entidades, value objects, reglas puras (sin dependencias)
     MerienelBrief.Application     casos de uso (servicios explícitos), DTOs, puertos (interfaces)
     MerienelBrief.Infrastructure  EF Core, Identity, proveedores IA, conectores de fuentes, email, Quartz jobs
-    MerienelBrief.Api             controladores/minimal APIs, auth, rate limiting, OpenAPI, ProblemDetails
+    MerienelBrief.Api             controladores MVC (ADR-017), auth, rate limiting, OpenAPI, ProblemDetails
     MerienelBrief.Worker          host de Quartz (sin endpoints públicos, solo /health interno)
   /tests
     MerienelBrief.Domain.Tests

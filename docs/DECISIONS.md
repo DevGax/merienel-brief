@@ -81,11 +81,11 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
 **Estado:** Aceptada · 2026-12-15
 - **Motivo:** licencia comercial libre, calidad editorial, privacidad (sin CDN de terceros).
 
-## ADR-017 — Minimal APIs con grupos de endpoints
-**Estado:** Aceptada · 2026-12-15 (M1)
-- **Decisión:** endpoints con Minimal APIs agrupados por módulo (`MapGroup("/api/v1")` + métodos de extensión por módulo, p. ej. `CategoryEndpoints`).
-- **Alternativas:** controladores MVC (más ceremonia, sin ventaja para una API de un solo cliente).
-- **Consecuencias:** OpenAPI generado por `Microsoft.AspNetCore.OpenApi`; Swagger UI (`Swashbuckle.AspNetCore.SwaggerUI`, solo la UI) únicamente en Development.
+## ADR-017 — Controladores MVC (`[ApiController]`)
+**Estado:** Aceptada · 2026-12-15 (M1, revisada por decisión del propietario)
+- **Decisión:** la API se implementa con controladores (`ControllerBase` + `[ApiController]`), un controlador por recurso, rutas explícitas `api/v1/...` por atributo.
+- **Alternativas:** Minimal APIs con grupos de endpoints (implementación inicial de M1, sustituida por preferencia del propietario).
+- **Consecuencias:** `[ApiController]` aporta validación automática del modelo con respuestas ProblemDetails 400; filtros y convenciones de MVC disponibles para autorización y auditoría. OpenAPI generado por `Microsoft.AspNetCore.OpenApi`; Swagger UI (`Swashbuckle.AspNetCore.SwaggerUI`, solo la UI) únicamente en Development.
 
 ## ADR-018 — CSP sin scripts en línea: se desactiva el "inline critical CSS" de Angular
 **Estado:** Aceptada · 2026-12-15 (M1)

@@ -1,5 +1,4 @@
 using MerienelBrief.Api.Configuration;
-using MerienelBrief.Api.Endpoints;
 using MerienelBrief.Api.Infrastructure;
 using MerienelBrief.Application;
 using MerienelBrief.Infrastructure;
@@ -30,6 +29,7 @@ internal static class ApiSetup
                 ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier);
         builder.Services.AddExceptionHandler<DomainExceptionHandler>();
 
+        builder.Services.AddControllers();
         builder.Services.AddOpenApi("v1");
 
         builder.Services.AddApplication();
@@ -60,8 +60,7 @@ internal static class ApiSetup
         app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
         app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
-        var v1 = app.MapGroup("/api/v1");
-        v1.MapCategoryEndpoints();
+        app.MapControllers();
 
         return app;
     }

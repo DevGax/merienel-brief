@@ -15,7 +15,7 @@ _Última actualización: 2026-12-15_
 - Dominio: `Category` (reglas de nombre, orden, habilitar/deshabilitar, borrado lógico) y `Slug`.
 - Persistencia: EF Core 10 + Npgsql + snake_case, esquemas `app` e `identity`, ASP.NET Core Identity (usuario con zona horaria), auditoría `created_at/updated_at` por interceptor con `TimeProvider`, concurrencia `xmin`.
 - Migración `InitialCatalogAndIdentity`: 12 categorías y 3 roles (`Reader`, `Editor`, `Admin`) sembrados.
-- API: Serilog (JSON compacto en producción), ProblemDetails (incl. 404 y reglas de dominio → 422), Options validadas al arranque (`Database`, `Editorial:TimeZone` IANA), `/health/live` y `/health/ready` (BD), OpenAPI + Swagger UI solo en Development, `GET /api/v1/categories`, modo `--migrate`.
+- API: Serilog (JSON compacto en producción), ProblemDetails (incl. 404 y reglas de dominio → 422), Options validadas al arranque (`Database`, `Editorial:TimeZone` IANA), `/health/live` y `/health/ready` (BD), OpenAPI + Swagger UI solo en Development, `CategoriesController` (`GET /api/v1/categories`, ADR-017: controladores), modo `--migrate`.
 - Worker: host con Serilog e infraestructura compartida (Quartz llega en M5; no se despliega todavía).
 - Frontend Angular 22.3 (zoneless, standalone, signals, Vitest): tokens de diseño claro/oscuro, estilos base, mancheta provisional, portada provisional que lista categorías desde la API, proxy de desarrollo.
 - Docker: imagen backend multi-etapa (targets `api`/`worker`, Debian con ICU/tzdata, usuario no root, healthcheck), imagen web (build Node 26 → Caddy 2.11) con cabeceras de seguridad y CSP, Compose del stack (postgres → migrator → api → web) y Compose de desarrollo (PostgreSQL + Mailpit). Logs con rotación.
