@@ -1,0 +1,6 @@
+# Falsos positivos revisados de gitleaks (formato: <commit>:<archivo>:<regla>:<línea>).
+# Cada entrada ignora UN hallazgo concreto de un commit ya publicado; nunca una regla ni un archivo entero.
+#
+# JWT de prueba con firma inválida («firma-falsa») en un test de autorización. No es un secreto:
+# no está firmado con ninguna clave real. Desde el commit siguiente el test genera el token en tiempo de ejecución.
+1c590d36bb02b15133255ae478f00f12bc951aec:backend/tests/MerienelBrief.Api.IntegrationTests/Auth/EndpointAuthorizationTests.cs:jwt:65

@@ -12,6 +12,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - 2026-12-15 — Hito M0: documentación inicial de análisis y planificación (`docs/*`), `CLAUDE.md`, `PROGRESS.md`.
 
 ### Cambiado
+- 2026-12-15 — CI: gitleaks marcaba como secreto un JWT falso de un test de autorización. El test ahora genera el token firmado con una clave aleatoria, y el hallazgo del commit `1c590d3` se ignora por huella en `.gitleaksignore`.
 - 2026-12-15 — Caddy añade `Strict-Transport-Security` y `Cross-Origin-Opener-Policy`. El job `docker` del CI levanta el stack y ejecuta la E2E de extremo a extremo. Las rutas inexistentes de la API responden 404 ProblemDetails también a anónimos.
 - 2026-12-15 — Caddy: rutas prerenderizadas (`{path}/index.html`) con fallback a `index.csr.html`; corregido el patrón de caché de los ficheros con hash (Angular usa `-HASH.js`, el patrón de M1 no coincidía con ninguno); caché para `/fonts` y `/brand`.
 - 2026-12-15 — Se elimina la portada provisional de M1 (`features/home`, `masthead`).

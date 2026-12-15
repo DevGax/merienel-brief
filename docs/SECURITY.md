@@ -42,7 +42,7 @@
 
 - Nunca en el repo. `.env.example` con nombres y sin valores; `.gitignore` cubre `.env`, `appsettings.*.local.json`, `*.pfx`.
 - Desarrollo: `dotnet user-secrets` y `.env` local. Producción: variables de entorno / Docker secrets en el servidor, con permisos restringidos.
-- Escaneo de secretos (gitleaks) en CI antes de cada merge.
+- Escaneo de secretos (gitleaks) en CI antes de cada merge, sobre todo el historial. Los falsos positivos ya publicados se ignoran uno a uno por huella en `.gitleaksignore` (commit, archivo, regla y línea), con su justificación; nunca se desactiva una regla ni se excluye un archivo. En código nuevo, los datos de prueba con forma de secreto (p. ej. JWT) se generan en tiempo de ejecución, no como literales.
 - Clave de firma JWT, clave de API de Anthropic, contraseña de BD y SMTP: rotables sin cambiar código. En el stack: `JWT_SIGNING_KEY`, `SMTP_*` y `POSTGRES_PASSWORD` en `deploy/.env` (no versionado); el CI genera valores de un solo uso.
 
 ## 5. Datos personales (RGPD)

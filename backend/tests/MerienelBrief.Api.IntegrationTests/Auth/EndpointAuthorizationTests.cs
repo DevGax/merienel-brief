@@ -1,9 +1,12 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using MerienelBrief.Api.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using static MerienelBrief.Api.IntegrationTests.Infrastructure.AuthHelpers;
 
 namespace MerienelBrief.Api.IntegrationTests.Auth;
@@ -57,12 +60,25 @@ public sealed partial class EndpointAuthorizationTests(PostgresApiFactory factor
         }
     }
 
+    /// <summary>
+    /// Token bien formado, con emisor, audiencia y rol Admin correctos, pero firmado con otra clave.
+    /// Se genera en la prueba (no como literal) para que el escaneo de secretos no lo confunda con uno real.
+    /// </summary>
     [Fact]
-    public async Task A_forged_token_is_rejected()
+    public async Task A_token_signed_with_another_key_is_rejected()
     {
+        var forged = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = "merienel-brief",
+            Audience = "merienel-brief",
+            Expires = DateTime.UtcNow.AddMinutes(10),
+            Claims = new Dictionary<string, object> { ["sub"] = Guid.NewGuid().ToString(), ["role"] = "Admin" },
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32)), SecurityAlgorithms.HmacSha256),
+        });
         using var client = factory.CreateHttpsClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/me");
-        request.Headers.Authorization = new("Bearer", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIwMTkzIiwicm9sZSI6IkFkbWluIn0.firma-falsa");
+        request.Headers.Authorization = new("Bearer", forged);
 
         var response = await client.SendAsync(request, Ct);
 
