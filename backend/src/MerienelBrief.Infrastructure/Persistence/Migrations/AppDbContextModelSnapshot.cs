@@ -71,6 +71,330 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                     b.ToTable("user_preferred_categories", "app");
                 });
 
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.Article", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BodyMarkdown")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("body_markdown");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<string>("Context")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("context");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Headline")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("headline");
+
+                    b.Property<bool>("IsSample")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_sample");
+
+                    b.PrimitiveCollection<string[]>("KeyFacts")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("key_facts");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("language");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<int>("ReadingTimeSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("reading_time_seconds");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("slug");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Subheadline")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("subheadline");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("summary");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_articles");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_articles_category_id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ix_articles_slug");
+
+                    b.HasIndex("Status", "CategoryId")
+                        .HasDatabaseName("ix_articles_status_category_id");
+
+                    b.ToTable("articles", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_articles_kind", "kind IN ('News', 'Explainer', 'Brief')");
+
+                            t.HasCheckConstraint("ck_articles_reading_time", "reading_time_seconds > 0");
+
+                            t.HasCheckConstraint("ck_articles_sample_not_published", "NOT (is_sample AND status = 'Published')");
+
+                            t.HasCheckConstraint("ck_articles_status", "status IN ('Discovered', 'Processing', 'PendingReview', 'Approved', 'Published', 'Rejected', 'Archived')");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<int>("CorrectOption")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_option");
+
+                    b.Property<string>("Explanation")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("explanation");
+
+                    b.PrimitiveCollection<string[]>("Options")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("options");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Prompt")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("prompt");
+
+                    b.HasKey("Id")
+                        .HasName("pk_article_questions");
+
+                    b.HasIndex("ArticleId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_article_questions_article_id_position");
+
+                    b.ToTable("article_questions", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_article_questions_correct_option", "correct_option >= 0 AND correct_option < cardinality(options)");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleSection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<string>("BodyMarkdown")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("character varying(20000)")
+                        .HasColumnName("body_markdown");
+
+                    b.Property<string>("Heading")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("heading");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.HasKey("Id")
+                        .HasName("pk_article_sections");
+
+                    b.HasIndex("ArticleId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_article_sections_article_id_position");
+
+                    b.ToTable("article_sections", "app");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AccessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accessed_at");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<string>("CitedTitle")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("cited_title");
+
+                    b.Property<string>("CitedUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("cited_url");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Publisher")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("publisher");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("role");
+
+                    b.HasKey("Id")
+                        .HasName("pk_article_sources");
+
+                    b.HasIndex("ArticleId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_article_sources_article_id_position");
+
+                    b.ToTable("article_sources", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_article_sources_role", "role IN ('Primary', 'Corroborating', 'Background')");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.EditorialReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("FromStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("from_status");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("notes");
+
+                    b.Property<Guid?>("ReviewerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewer_id");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("to_status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_editorial_reviews");
+
+                    b.HasIndex("ReviewerId")
+                        .HasDatabaseName("ix_editorial_reviews_reviewer_id");
+
+                    b.HasIndex("ArticleId", "CreatedAt")
+                        .HasDatabaseName("ix_editorial_reviews_article_id_created_at");
+
+                    b.ToTable("editorial_reviews", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_editorial_reviews_action", "action IN ('Process', 'SubmitForReview', 'Approve', 'Edit', 'Reject', 'RequestRegeneration', 'Publish', 'Archive')");
+
+                            t.HasCheckConstraint("ck_editorial_reviews_from_status", "from_status IN ('Discovered', 'Processing', 'PendingReview', 'Approved', 'Published', 'Rejected', 'Archived')");
+
+                            t.HasCheckConstraint("ck_editorial_reviews_to_status", "to_status IN ('Discovered', 'Processing', 'PendingReview', 'Approved', 'Published', 'Rejected', 'Archived')");
+                        });
+                });
+
             modelBuilder.Entity("MerienelBrief.Domain.Catalog.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -286,6 +610,343 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                             Slug = "curiosidades",
                             SortOrder = 12,
                             UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Editions.DailyEdition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateOnly>("EditionDate")
+                        .HasColumnType("date")
+                        .HasColumnName("edition_date");
+
+                    b.Property<string>("EditorNote")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("editor_note");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_daily_editions");
+
+                    b.HasIndex("EditionDate")
+                        .IsUnique()
+                        .HasDatabaseName("ix_daily_editions_edition_date");
+
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_daily_editions_number");
+
+                    b.HasIndex("Status")
+                        .IsUnique()
+                        .HasDatabaseName("ux_daily_editions_single_published")
+                        .HasFilter("status = 'Published'");
+
+                    b.ToTable("daily_editions", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_daily_editions_kind", "kind IN ('Full', 'Reduced', 'Fallback')");
+
+                            t.HasCheckConstraint("ck_daily_editions_number", "number > 0");
+
+                            t.HasCheckConstraint("ck_daily_editions_status", "status IN ('Draft', 'Ready', 'Published', 'Archived')");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Editions.DailyEditionArticle", b =>
+                {
+                    b.Property<Guid>("EditionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("edition_id");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Slot")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("slot");
+
+                    b.HasKey("EditionId", "ArticleId")
+                        .HasName("pk_daily_edition_articles");
+
+                    b.HasIndex("ArticleId")
+                        .HasDatabaseName("ix_daily_edition_articles_article_id");
+
+                    b.HasIndex("EditionId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_daily_edition_articles_edition_id_position");
+
+                    b.ToTable("daily_edition_articles", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_daily_edition_articles_slot", "slot IN ('Lead', 'News', 'Explainer', 'Brief')");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Library.QuestionAnswer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answered_at");
+
+                    b.Property<bool>("IsCorrect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_correct");
+
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("question_id");
+
+                    b.Property<int>("SelectedOption")
+                        .HasColumnType("integer")
+                        .HasColumnName("selected_option");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_question_answers");
+
+                    b.HasIndex("QuestionId")
+                        .HasDatabaseName("ix_user_question_answers_question_id");
+
+                    b.HasIndex("UserId", "QuestionId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_question_answers_user_id_question_id");
+
+                    b.ToTable("user_question_answers", "app");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Library.ReadingHistoryEntry", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<bool>("Completed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("completed");
+
+                    b.Property<DateTimeOffset>("FirstReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_read_at");
+
+                    b.Property<DateTimeOffset>("LastReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_read_at");
+
+                    b.Property<int>("TotalSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_seconds");
+
+                    b.HasKey("UserId", "ArticleId")
+                        .HasName("pk_reading_history");
+
+                    b.HasIndex("ArticleId")
+                        .HasDatabaseName("ix_reading_history_article_id");
+
+                    b.HasIndex("UserId", "LastReadAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_reading_history_user_id_last_read_at");
+
+                    b.ToTable("reading_history", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_reading_history_total", "total_seconds >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Library.SavedArticle", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<DateTimeOffset>("SavedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("saved_at");
+
+                    b.HasKey("UserId", "ArticleId")
+                        .HasName("pk_saved_articles");
+
+                    b.HasIndex("ArticleId")
+                        .HasDatabaseName("ix_saved_articles_article_id");
+
+                    b.HasIndex("UserId", "SavedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_saved_articles_user_id_saved_at");
+
+                    b.ToTable("saved_articles", "app");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Reading.DailyUsage", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateOnly>("UsageDate")
+                        .HasColumnType("date")
+                        .HasColumnName("usage_date");
+
+                    b.Property<Guid?>("ActiveSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("active_session_id");
+
+                    b.Property<int>("ConsumedSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("consumed_seconds");
+
+                    b.Property<DateTimeOffset?>("ExhaustedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("exhausted_at");
+
+                    b.Property<DateTimeOffset?>("LastCreditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_credited_at");
+
+                    b.HasKey("UserId", "UsageDate")
+                        .HasName("pk_daily_usage");
+
+                    b.ToTable("daily_usage", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_daily_usage_consumed", "consumed_seconds BETWEEN 0 AND 600");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Reading.ReadingSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<string>("ClientInstanceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("client_instance_id");
+
+                    b.Property<int>("CreditedSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("credited_seconds");
+
+                    b.Property<Guid>("EditionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("edition_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LastHeartbeatAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_heartbeat_at");
+
+                    b.Property<long>("LastSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_sequence");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<DateOnly>("UsageDate")
+                        .HasColumnType("date")
+                        .HasColumnName("usage_date");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reading_sessions");
+
+                    b.HasIndex("ArticleId")
+                        .HasDatabaseName("ix_reading_sessions_article_id");
+
+                    b.HasIndex("EditionId")
+                        .HasDatabaseName("ix_reading_sessions_edition_id");
+
+                    b.HasIndex("UserId", "StartedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_reading_sessions_user_id_started_at");
+
+                    b.HasIndex("UserId", "UsageDate")
+                        .HasDatabaseName("ix_reading_sessions_user_id_usage_date");
+
+                    b.ToTable("reading_sessions", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_reading_sessions_kind", "kind IN ('DailyEdition', 'Archive')");
                         });
                 });
 
@@ -703,6 +1364,164 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_user_preferred_categories_user_preferences_user_id");
                 });
 
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.Article", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Catalog.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_articles_categories_category_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleQuestion", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany("Questions")
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_article_questions_articles_article_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleSection", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany("Sections")
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_article_sections_articles_article_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleSource", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany("Sources")
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_article_sources_articles_article_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.EditorialReview", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_editorial_reviews_articles_article_id");
+
+                    b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ReviewerId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_editorial_reviews_asp_net_users_reviewer_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Editions.DailyEditionArticle", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_daily_edition_articles_articles_article_id");
+
+                    b.HasOne("MerienelBrief.Domain.Editions.DailyEdition", null)
+                        .WithMany("Articles")
+                        .HasForeignKey("EditionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_daily_edition_articles_daily_editions_edition_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Library.QuestionAnswer", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.ArticleQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_question_answers_article_questions_question_id");
+
+                    b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_question_answers_asp_net_users_user_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Library.ReadingHistoryEntry", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reading_history_articles_article_id");
+
+                    b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reading_history_asp_net_users_user_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Library.SavedArticle", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_saved_articles_articles_article_id");
+
+                    b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_saved_articles_asp_net_users_user_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Reading.DailyUsage", b =>
+                {
+                    b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_daily_usage_asp_net_users_user_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Reading.ReadingSession", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reading_sessions_articles_article_id");
+
+                    b.HasOne("MerienelBrief.Domain.Editions.DailyEdition", null)
+                        .WithMany()
+                        .HasForeignKey("EditionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reading_sessions_daily_editions_edition_id");
+
+                    b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_reading_sessions_asp_net_users_user_id");
+                });
+
             modelBuilder.Entity("MerienelBrief.Infrastructure.Identity.RefreshToken", b =>
                 {
                     b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
@@ -773,6 +1592,20 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("MerienelBrief.Domain.Accounts.UserPreferences", b =>
                 {
                     b.Navigation("PreferredCategories");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.Article", b =>
+                {
+                    b.Navigation("Questions");
+
+                    b.Navigation("Sections");
+
+                    b.Navigation("Sources");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Editions.DailyEdition", b =>
+                {
+                    b.Navigation("Articles");
                 });
 #pragma warning restore 612, 618
         }

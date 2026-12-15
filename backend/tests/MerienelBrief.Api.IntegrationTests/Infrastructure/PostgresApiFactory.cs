@@ -13,7 +13,7 @@ namespace MerienelBrief.Api.IntegrationTests.Infrastructure;
 /// API real contra un PostgreSQL real en contenedor (nunca EF InMemory, docs/TESTING.md).
 /// Aplica las migraciones igual que el comando <c>--migrate</c>. El correo se captura en memoria.
 /// </summary>
-public sealed class PostgresApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+public class PostgresApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string PublicBaseUrl = "https://brief.test";
 
@@ -23,11 +23,29 @@ public sealed class PostgresApiFactory : WebApplicationFactory<Program>, IAsyncL
 
     public string ConnectionString => _postgres.GetConnectionString();
 
+    /// <summary>
+    /// Los hosts de las distintas colecciones se construyen de uno en uno. <c>Program</c> crea el
+    /// logger de arranque de Serilog en el estático <c>Log.Logger</c> y cada host lo congela al
+    /// construirse: dos a la vez se pisan («The logger is already frozen»). En producción hay un
+    /// único host por proceso.
+    /// </summary>
+    private static readonly SemaphoreSlim HostStartup = new(1, 1);
+
     public CapturingEmailSender Mail { get; } = new();
 
-    public async ValueTask InitializeAsync()
+    public virtual async ValueTask InitializeAsync()
     {
         await _postgres.StartAsync();
+
+        await HostStartup.WaitAsync();
+        try
+        {
+            _ = Services;
+        }
+        finally
+        {
+            HostStartup.Release();
+        }
 
         await using var scope = Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
@@ -37,6 +55,7 @@ public sealed class PostgresApiFactory : WebApplicationFactory<Program>, IAsyncL
     {
         await base.DisposeAsync();
         await _postgres.DisposeAsync();
+        GC.SuppressFinalize(this);
     }
 
     /// <summary>Cliente sobre https para que viaje la cookie Secure del refresh token.</summary>
@@ -64,6 +83,12 @@ public sealed class PostgresApiFactory : WebApplicationFactory<Program>, IAsyncL
             services.AddSingleton(Mail);
             services.AddSingleton<IEmailSender>(Mail);
         });
+        ConfigureOverrides(builder);
+    }
+
+    /// <summary>Punto de extensión para factorías especializadas (p. ej. reloj controlado).</summary>
+    protected virtual void ConfigureOverrides(IWebHostBuilder builder)
+    {
     }
 }
 

@@ -45,4 +45,9 @@ public sealed record PreferencesDto(ThemePreference Theme, int FontScalePercent,
 
 public sealed record SessionExportDto(DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, DateTimeOffset? RevokedAt, string? Ip, string? UserAgent);
 
-public sealed record AccountExportDto(DateTimeOffset ExportedAt, ProfileDto Profile, PreferencesDto Preferences, IReadOnlyList<SessionExportDto> Sessions);
+public sealed record AccountExportDto(
+    DateTimeOffset ExportedAt,
+    ProfileDto Profile,
+    PreferencesDto Preferences,
+    IReadOnlyList<SessionExportDto> Sessions,
+    Application.Library.ReadingDataExportDto Reading);

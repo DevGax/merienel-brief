@@ -31,7 +31,7 @@
 - **XSS:** Angular escapa por defecto; el cuerpo de artículos se guarda en Markdown, se renderiza a HTML en servidor con sanitizador de lista blanca y se marca como seguro solo tras sanitizar. Prohibido `bypassSecurityTrust*` salvo en el componente de render de artículo (revisado). CSP estricta en Caddy: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: <cdn imágenes>; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` (sin inline; Angular compatible con CSP vía `ngCspNonce` si fuese necesario).
 - **Cabeceras (Caddy, verificadas en la E2E del stack):** HSTS (efectiva solo con TLS), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` restrictiva, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`, sin cabecera `Server`. La API añade `Cache-Control: private, no-store` en auth y `/me`.
 - **CORS:** no se habilita en ningún entorno: producción es mismo origen (Caddy) y en desarrollo `ng serve` hace de proxy de `/api`. Probado que un preflight de otro origen no recibe `Access-Control-Allow-Origin`.
-- **Rate limiting:** ASP.NET Core RateLimiter por IP (ventana fija de 1 min): `auth-strict` 10/min (registro, verificación, reenvío, login, olvido, restablecimiento, cambio de contraseña) y `auth-session` 60/min (refresh, logout); configurables en `RateLimiting:*`. Respuesta 429 ProblemDetails con `Retry-After`. La IP real llega de Caddy por `X-Forwarded-For`, en el que solo se confía desde la red interna del stack (`Network:TrustedProxies`). Pendiente: límites por email/usuario y los de latidos, búsqueda y admin en sus hitos.
+- **Rate limiting:** ASP.NET Core RateLimiter por IP (ventana fija de 1 min): `auth-strict` 10/min (registro, verificación, reenvío, login, olvido, restablecimiento, cambio de contraseña) y `auth-session` 60/min (refresh, logout); configurables en `RateLimiting:*`. Respuesta 429 ProblemDetails con `Retry-After`. La IP real llega de Caddy por `X-Forwarded-For`, en el que solo se confía desde la red interna del stack (`Network:TrustedProxies`). Desde M4, `reading` limita las sesiones de lectura (abrir, latir, pausar) a 60/min **por usuario** (claim `sub`; `RateLimiting:ReadingPermitsPerMinute`). Pendiente: límites por email y los de búsqueda y admin en sus hitos.
 - **Validación de entrada:** FluentValidation en todos los DTOs (filtro global que responde 400 `application/problem+json` con errores por campo); límites de tamaño de cuerpo; paginación acotada.
 - **SQL:** solo EF Core / consultas parametrizadas.
 - **SSRF:** las URLs de fuentes solo las da de alta un Admin; el cliente HTTP del Worker bloquea IPs privadas/loopback/metadata, solo `https`, tamaño y tiempo máximos.
@@ -63,7 +63,7 @@
 
 | Amenaza | Mitigación |
 |---|---|
-| Manipular el temporizador en Angular/devtools | El tiempo restante lo calcula el servidor con su reloj |
+| Manipular el temporizador en Angular/devtools | El tiempo restante lo calcula el servidor con su reloj; el cliente solo interpola y se corrige con cada respuesta. La caducidad del JWT también se valida con el reloj de la aplicación (ADR-023) |
 | Borrar cookies/localStorage | No se guarda estado de tiempo en el cliente |
 | Muchas pestañas o dispositivos | Línea temporal única por usuario |
 | Reenviar latidos | `sequence` idempotente + crédito máx. por intervalo |

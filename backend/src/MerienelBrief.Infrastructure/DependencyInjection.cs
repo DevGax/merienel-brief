@@ -29,6 +29,8 @@ public static class DependencyInjection
                 .AddInterceptors(sp.GetRequiredService<AuditingInterceptor>());
         });
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
+        services.AddScoped<IUserTimeZones, Identity.UserTimeZones>();
+        services.AddScoped<Seed.DevEditionSeeder>();
 
         return services;
     }

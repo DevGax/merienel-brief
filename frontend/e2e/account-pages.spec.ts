@@ -159,6 +159,18 @@ async function mockSignedInApi(page: Page) {
       : route.fulfill({ json: PREFERENCES }),
   );
   await page.route('**/api/v1/auth/logout', (route) => route.fulfill({ status: 204 }));
+  await page.route('**/api/v1/reading/status', (route) =>
+    route.fulfill({
+      json: {
+        remainingSeconds: 600,
+        consumedSeconds: 0,
+        state: 'available',
+        usageDate: '2026-12-15',
+        resetsAt: '2026-12-15T23:00:00Z',
+        serverTime: '2026-12-15T10:00:00Z',
+      },
+    }),
+  );
 }
 
 test('entrar, ver el perfil, aplicar preferencias y salir', async ({ page }) => {

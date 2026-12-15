@@ -1,30 +1,44 @@
+using MerienelBrief.Application.Common;
 using MerienelBrief.Domain.Common;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MerienelBrief.Api.Infrastructure;
 
-/// <summary>Traduce violaciones de reglas de dominio a 422 con ProblemDetails; el resto lo gestiona el manejador por defecto (500 sin detalles).</summary>
+/// <summary>
+/// Traduce excepciones de aplicación a ProblemDetails: reglas de dominio → 422 (salvo el límite diario,
+/// que es 403 <c>daily-limit-reached</c>), recurso inexistente → 404. El resto lo gestiona el manejador
+/// por defecto (500 sin detalles).
+/// </summary>
 internal sealed class DomainExceptionHandler(IProblemDetailsService problemDetails) : IExceptionHandler
 {
+    public const string DailyLimitReached = "daily-limit-reached";
+
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        if (exception is not DomainException domain)
+        var (status, code, title, detail) = exception switch
+        {
+            DomainException { Code: DailyLimitReached } d => (StatusCodes.Status403Forbidden, d.Code, "Has completado tus diez minutos de hoy", d.Message),
+            DomainException d => (StatusCodes.Status422UnprocessableEntity, d.Code, "Regla de negocio incumplida", d.Message),
+            NotFoundException n => (StatusCodes.Status404NotFound, n.Code, "No encontrado", n.Message),
+            _ => (0, string.Empty, string.Empty, string.Empty),
+        };
+        if (status == 0)
         {
             return false;
         }
 
-        httpContext.Response.StatusCode = StatusCodes.Status422UnprocessableEntity;
+        httpContext.Response.StatusCode = status;
         return await problemDetails.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
             Exception = exception,
             ProblemDetails = new ProblemDetails
             {
-                Status = StatusCodes.Status422UnprocessableEntity,
-                Type = $"https://merienel-brief/problems/{domain.Code}",
-                Title = "Regla de negocio incumplida",
-                Detail = domain.Message,
+                Status = status,
+                Type = $"https://merienel-brief/problems/{code}",
+                Title = title,
+                Detail = detail,
             },
         });
     }

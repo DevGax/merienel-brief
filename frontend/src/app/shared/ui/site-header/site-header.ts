@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { AuthService } from '../../../core/auth/auth.service';
+import { ReadingTimerBadge } from '../reading-timer/reading-timer';
 import { ThemeToggle } from '../theme-toggle/theme-toggle';
 import { Wordmark } from '../wordmark/wordmark';
 
 @Component({
   selector: 'mb-site-header',
-  imports: [RouterLink, RouterLinkActive, ThemeToggle, Wordmark],
+  imports: [RouterLink, RouterLinkActive, ReadingTimerBadge, ThemeToggle, Wordmark],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
@@ -15,15 +16,22 @@ import { Wordmark } from '../wordmark/wordmark';
       <a routerLink="/" class="home" aria-label="MERIENEL BRIEF, inicio">
         <mb-wordmark variant="compact" />
       </a>
+      @if (auth.isAuthenticated()) {
+        <mb-reading-timer />
+      }
       <nav aria-label="Principal">
-        <a routerLink="/concepto" routerLinkActive="active" ariaCurrentWhenActive="page"
-          >El concepto</a
-        >
         @if (auth.isAuthenticated()) {
+          <a routerLink="/hoy" routerLinkActive="active" ariaCurrentWhenActive="page">Hoy</a>
+          <a routerLink="/biblioteca" routerLinkActive="active" ariaCurrentWhenActive="page"
+            >Biblioteca</a
+          >
           <a routerLink="/perfil" routerLinkActive="active" ariaCurrentWhenActive="page"
             >Tu cuenta</a
           >
         } @else {
+          <a routerLink="/concepto" routerLinkActive="active" ariaCurrentWhenActive="page"
+            >El concepto</a
+          >
           <a routerLink="/entrar" routerLinkActive="active" ariaCurrentWhenActive="page">Entrar</a>
         }
         <mb-theme-toggle />
@@ -42,6 +50,7 @@ import { Wordmark } from '../wordmark/wordmark';
       border-bottom: var(--rule-thin);
     }
     .home {
+      margin-inline-end: auto;
       color: var(--c-ink);
       inline-size: clamp(8.5rem, 30vw, 12rem);
       flex-shrink: 0;

@@ -16,5 +16,5 @@ export const authGuard: CanActivateFn = async (_route, state) => {
 export const guestGuard: CanActivateFn = async () => {
   const router = inject(Router);
   const status = await inject(AuthService).whenReady();
-  return status === 'authenticated' ? router.createUrlTree(['/perfil']) : true;
+  return status === 'authenticated' ? router.createUrlTree(['/hoy']) : true;
 };

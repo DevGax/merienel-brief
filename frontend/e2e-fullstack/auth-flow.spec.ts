@@ -34,7 +34,25 @@ test('registro → verificación por correo → acceso → sesión recuperada �
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page).toHaveURL(/\/perfil$/);
+
+  // Tras entrar se llega a la edición del día (sembrada por el migrador en este stack de pruebas)
+  await expect(page).toHaveURL(/\/hoy$/);
+  await expect(page.getByText(/Edición nº \d+/)).toBeVisible();
+
+  // Lectura real: abrir la pieza principal, leer y recibir un latido abonado por el servidor
+  await page.getByRole('region', { name: 'Pieza principal' }).getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Fuentes' })).toBeVisible();
+  const beat = page.waitForResponse((r) => r.url().includes('/heartbeats'), { timeout: 40_000 });
+  for (let i = 0; i < 20; i++) {
+    await page.mouse.move(100 + i, 200);
+    await page.waitForTimeout(1000);
+  }
+  const status = await (await beat).json();
+  expect(status.state).toBe('active');
+  expect(status.consumedSeconds).toBeGreaterThan(0);
+  expect(status.remainingSeconds).toBe(600 - status.consumedSeconds);
+
+  await page.getByRole('link', { name: 'Tu cuenta' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Lectora E2E');
 
   // Cookie del refresh token: HttpOnly, Secure, SameSite=Strict, limitada a /api/v1/auth

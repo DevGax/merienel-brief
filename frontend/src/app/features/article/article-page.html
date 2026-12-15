@@ -1,0 +1,160 @@
+@switch (state()) {
+  @case ('loading') {
+    <p class="status" role="status">Cargando el artículo…</p>
+  }
+  @case ('missing') {
+    <section class="notice">
+      <h1>Este artículo no está en la edición de hoy</h1>
+      <p><a routerLink="/hoy">Volver a la edición</a></p>
+    </section>
+  }
+  @case ('error') {
+    <section class="notice">
+      <h1>No se ha podido cargar el artículo</h1>
+      <p role="alert">Comprueba tu conexión e inténtalo de nuevo.</p>
+      <p><a routerLink="/hoy">Volver a la edición</a></p>
+    </section>
+  }
+  @case ('ready') {
+    @if (article(); as a) {
+      @if (session.phase() === 'elsewhere') {
+        <div class="band" role="status" data-testid="elsewhere-band">
+          <p>Estás leyendo en otro lugar. Aquí no se descuenta tiempo.</p>
+          <button type="button" class="button" (click)="session.takeOver()">Leer aquí</button>
+        </div>
+      }
+
+      <article class="piece" [attr.aria-labelledby]="'titular'">
+        <header>
+          <p class="back"><a routerLink="/hoy">← Edición de hoy</a></p>
+          <mb-category-kicker [name]="a.category.name" [accent]="a.category.accentToken" />
+          <h1 id="titular">{{ a.headline }}</h1>
+          @if (a.subheadline) {
+            <p class="deck">{{ a.subheadline }}</p>
+          }
+          <p class="byline">
+            Redacción MERIENEL BRIEF · {{ published() }} · {{ minutes() }} min de lectura
+          </p>
+          <div class="actions">
+            <button
+              type="button"
+              class="button secondary"
+              [attr.aria-pressed]="a.saved"
+              [disabled]="saving()"
+              (click)="toggleSaved()"
+            >
+              {{ a.saved ? 'Guardado' : 'Guardar' }}
+            </button>
+          </div>
+        </header>
+
+        <div class="body prose">
+          <mb-prose-text [markdown]="a.bodyMarkdown" />
+          @for (section of a.sections; track section.position) {
+            <h2>{{ section.heading }}</h2>
+            <mb-prose-text [markdown]="section.bodyMarkdown" />
+          }
+        </div>
+
+        @if (a.context) {
+          <aside class="box" aria-labelledby="contexto">
+            <h2 id="contexto">Contexto</h2>
+            <p>{{ a.context }}</p>
+          </aside>
+        }
+
+        @if (a.keyFacts.length) {
+          <aside class="box facts" aria-labelledby="datos">
+            <h2 id="datos">Datos interesantes</h2>
+            <ul>
+              @for (fact of a.keyFacts; track fact) {
+                <li>{{ fact }}</li>
+              }
+            </ul>
+          </aside>
+        }
+
+        <section class="sources" aria-labelledby="fuentes">
+          <h2 id="fuentes">Fuentes</h2>
+          <ol>
+            @for (source of a.sources; track source.position) {
+              <li>
+                <span class="publisher">{{ source.publisher }}</span><span class="role"
+                  >&nbsp;· {{ sourceLabel(source.role) }}</span
+                ><br />
+                <a [href]="source.url" rel="noopener noreferrer" target="_blank"
+                  >{{ source.title
+                  }}<span class="visually-hidden"> (se abre en una pestaña nueva)</span></a
+                >
+              </li>
+            }
+          </ol>
+        </section>
+
+        <div #end class="end" aria-hidden="true"></div>
+
+        @if (a.questions.length) {
+          <section class="questions" aria-labelledby="preguntas">
+            <h2 id="preguntas">Para repasar</h2>
+            <p class="hint">Opcional y sin puntuación. Solo cuenta tu primera respuesta.</p>
+            @for (q of a.questions; track q.id) {
+              <details class="question" [open]="!!q.answer">
+                <summary>{{ q.prompt }}</summary>
+                @if (q.answer; as result) {
+                  <ul class="options">
+                    @for (option of q.options; track $index) {
+                      <li
+                        [class.correct]="$index === result.correctOption"
+                        [class.chosen]="$index === result.selectedOption"
+                      >
+                        {{ option }}
+                        @if ($index === result.correctOption) {
+                          <span class="tag">Correcta</span>
+                        } @else if ($index === result.selectedOption) {
+                          <span class="tag">Tu respuesta</span>
+                        }
+                      </li>
+                    }
+                  </ul>
+                  <p class="explanation" role="status">
+                    {{ result.isCorrect ? 'Bien.' : 'No exactamente.' }} {{ result.explanation }}
+                  </p>
+                } @else {
+                  <fieldset>
+                    <legend class="visually-hidden">{{ q.prompt }}</legend>
+                    @for (option of q.options; track $index) {
+                      <label>
+                        <input
+                          type="radio"
+                          [name]="'q-' + q.id"
+                          [checked]="choices()[q.id] === $index"
+                          (change)="choose(q, $index)"
+                        />
+                        {{ option }}
+                      </label>
+                    }
+                  </fieldset>
+                  <button
+                    type="button"
+                    class="button secondary"
+                    [disabled]="choices()[q.id] === undefined || answering() === q.id"
+                    (click)="answer(q)"
+                  >
+                    Comprobar
+                  </button>
+                }
+              </details>
+            }
+          </section>
+        }
+
+        @if (a.next; as next) {
+          <nav class="next" aria-label="Siguiente pieza">
+            <p class="label">Siguiente</p>
+            <a [routerLink]="'/hoy/' + next.slug">{{ next.headline }}</a>
+          </nav>
+        }
+      </article>
+    }
+  }
+}

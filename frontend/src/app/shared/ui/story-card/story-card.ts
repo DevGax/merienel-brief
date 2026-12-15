@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { CategoryKicker } from '../category-kicker/category-kicker';
 
@@ -15,7 +16,7 @@ export interface StoryCardData {
 /** Tarjeta de pieza editorial: cintillo, titular, entradilla y tiempo de lectura. */
 @Component({
   selector: 'mb-story-card',
-  imports: [CategoryKicker],
+  imports: [CategoryKicker, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[class]': 'variant()' },
   template: `
@@ -24,10 +25,20 @@ export interface StoryCardData {
         <p class="label">{{ label() }}</p>
       }
       <mb-category-kicker [name]="story().categoryName" [accent]="story().accentToken" />
-      <h3 [id]="headingId()">{{ story().headline }}</h3>
+      <h3 [id]="headingId()">
+        @if (link()) {
+          <a [routerLink]="link()">{{ story().headline }}</a>
+        } @else {
+          {{ story().headline }}
+        }
+      </h3>
       <p class="deck">{{ story().deck }}</p>
       <p class="meta">
         <span>{{ story().minutes }} min de lectura</span>
+        @if (read()) {
+          <span aria-hidden="true"> · </span>
+          <span class="read">Leído</span>
+        }
         @if (story().source) {
           <span aria-hidden="true"> · </span>
           @if (story().sourceUrl) {
@@ -89,12 +100,31 @@ export interface StoryCardData {
     .meta a {
       color: inherit;
     }
+    h3 a {
+      color: inherit;
+      text-decoration: none;
+    }
+    h3 a:hover {
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+    }
+    h3 a:focus-visible {
+      outline-offset: 4px;
+    }
+    .read {
+      color: var(--c-moss);
+      font-weight: 600;
+    }
   `,
 })
 export class StoryCard {
   readonly story = input.required<StoryCardData>();
   readonly variant = input<'lead' | 'side' | 'grid'>('grid');
   readonly label = input<string>();
+  /** Ruta interna del artículo: convierte el titular en enlace. */
+  readonly link = input<string>();
+  /** Marca de lectura sutil (docs/UX_UI.md §4.2). */
+  readonly read = input(false);
 
   protected readonly headingId = () =>
     'story-' +

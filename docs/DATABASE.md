@@ -75,12 +75,12 @@ Migración de M3: `AccountsAndSessions` (solo añade estas tablas y las dos colu
 
 | Tabla | Columnas clave | Restricciones / índices |
 |---|---|---|
-| `articles` | `id`, `slug`, `kind` (`News/Explainer/Brief`), `category_id` FK, `status` (`Discovered/Processing/PendingReview/Approved/Published/Rejected/Archived`), `headline`, `subheadline`, `summary`, `body_markdown` (sanitizado), `context`, `key_facts jsonb`, `reading_time_seconds`, `hero_image_id`, `language`, `story_cluster_id`, `topic_fingerprint`, `generation_run_id`, `ai_provider`, `ai_model`, `prompt_version`, `quality_score`, `is_sample` (contenido de muestra para la landing, nunca entra en ediciones), `published_at`, `deleted_at`, auditoría, `xmin` | UNIQUE(`slug`); índice (`status`, `category_id`); índice GIN `to_tsvector('spanish', headline ‖ summary ‖ body)` para búsqueda; índice (`topic_fingerprint`) |
+| `articles` | `id`, `slug`, `kind` (`News/Explainer/Brief`), `category_id` FK, `status` (`Discovered/Processing/PendingReview/Approved/Published/Rejected/Archived`), `headline`, `subheadline`, `summary`, `body_markdown` (sanitizado), `context`, `key_facts text[]` (máx. 5), `reading_time_seconds`, `hero_image_id`, `language`, `story_cluster_id`, `topic_fingerprint`, `generation_run_id`, `ai_provider`, `ai_model`, `prompt_version`, `quality_score`, `is_sample` (contenido de muestra para la landing, nunca entra en ediciones), `published_at`, `deleted_at`, auditoría, `xmin` | UNIQUE(`slug`); índice (`status`, `category_id`); índice GIN `to_tsvector('spanish', headline ‖ summary ‖ body)` para búsqueda; índice (`topic_fingerprint`) |
 | `article_sections` | `id`, `article_id` FK CASCADE, `position`, `heading`, `body_markdown` | UNIQUE(`article_id`, `position`) |
-| `article_sources` | (`article_id`, `source_item_id`) PK, `role` (`Primary/Corroborating/Background`), `cited_title`, `cited_url`, `accessed_at` | Una fuente `Primary` mínima por artículo `News` (validado en dominio) |
+| `article_sources` | `id`, `article_id`, `position`, `role` (`Primary/Corroborating/Background`), `publisher`, `cited_title`, `cited_url` (https), `accessed_at`; `source_item_id` llega en M5 | UNIQUE(`article_id`, `position`); URL repetida rechazada en dominio; una fuente `Primary` mínima por artículo `News` (validado en dominio). Hasta M5 guarda la cita completa (ADR-024) |
 | `article_claims` | `id`, `article_id`, `position`, `claim_text`, `importance` (`Key/Supporting`), `support_status` (`Supported/Partial/Unsupported/Contradicted`) | |
 | `claim_evidence` | (`claim_id`, `source_item_id`) PK, `quote_snippet` (≤ 300 car., solo si licencia lo permite), `locator` | Trazabilidad afirmación→fuente |
-| `article_questions` | `id`, `article_id`, `position`, `prompt`, `options jsonb`, `correct_option`, `explanation` | |
+| `article_questions` | `id`, `article_id`, `position`, `prompt`, `options text[]` (2–5), `correct_option`, `explanation` | CHECK `correct_option < cardinality(options)` |
 | `topic_backlog` | `id`, `title`, `angle`, `category_id`, `origin` (`AiProposal/Editor/Ephemeris/NewsContext`), `status` (`Proposed/Accepted/InProgress/Used/Discarded`), `topic_fingerprint`, `last_used_at`, `reference_urls jsonb` | índice (`status`, `category_id`); índice GIN trigram sobre `title` (`pg_trgm`) para anti-repetición |
 | `media_assets` | `id`, `storage_path`, `mime`, `width`, `height`, `alt_text`, `credit`, `license_type`, `license_url`, `source_url` | Imágenes solo con licencia registrada |
 
@@ -89,7 +89,7 @@ Migración de M3: `AccountsAndSessions` (solo añade estas tablas y las dos colu
 | Tabla | Columnas clave |
 |---|---|
 | `quality_evaluations` | `id`, `article_id`, `run_id`, `evaluator` (`Rules/Ai/Human`), `scores jsonb` (por criterio), `overall_score`, `decision` (`AutoPublishable/NeedsReview/Reject`), `reasons jsonb`, `created_at` |
-| `editorial_reviews` | `id`, `article_id`, `reviewer_id`, `action` (`Approve/Edit/Reject/Archive/RequestRegeneration`), `from_status`, `to_status`, `notes`, `diff jsonb`, `created_at` |
+| `editorial_reviews` | `id`, `article_id`, `reviewer_id` (nullable: procesos automáticos; `SET NULL` al borrar el usuario), `action` (`Process/SubmitForReview/Approve/Edit/Reject/RequestRegeneration/Publish/Archive`), `from_status`, `to_status`, `notes`, `diff jsonb`, `created_at` |
 
 `articles.status` solo cambia mediante el servicio de dominio `ArticleWorkflow`, que valida transiciones y escribe `editorial_reviews` o `quality_evaluations`: siempre se puede responder "¿por qué se publicó/rechazó?".
 
@@ -97,15 +97,15 @@ Migración de M3: `AccountsAndSessions` (solo añade estas tablas y las dos colu
 
 | Tabla | Columnas clave | Restricciones |
 |---|---|---|
-| `daily_editions` | `id`, `edition_date` (date, zona editorial), `status` (`Draft/Ready/Published/Archived`), `kind` (`Full/Reduced/Fallback`), `title`, `editor_note`, `prepared_at`, `published_at`, `archived_at`, `selection_rationale jsonb` | UNIQUE(`edition_date`); índice parcial UNIQUE (`status`) WHERE `status = 'Published'` → **solo una edición vigente** |
+| `daily_editions` | `id`, `edition_date` (date, zona editorial), `number` (correlativo, UNIQUE), `status` (`Draft/Ready/Published/Archived`), `kind` (`Full/Reduced/Fallback`), `title`, `editor_note`, `prepared_at`, `published_at`, `archived_at`, `selection_rationale jsonb` | UNIQUE(`edition_date`); índice parcial UNIQUE (`status`) WHERE `status = 'Published'` → **solo una edición vigente** |
 | `daily_edition_articles` | (`edition_id`, `article_id`) PK, `position`, `slot` (`Lead/News/Explainer/Brief`) | UNIQUE(`edition_id`, `position`); un artículo puede reaparecer en otra edición solo si `kind = Explainer` y la regla de repetición lo permite (dominio) |
 
 ### Lectura y biblioteca
 
 | Tabla | Columnas clave | Restricciones / índices |
 |---|---|---|
-| `daily_usage` | (`user_id`, `usage_date`) PK, `consumed_seconds` CHECK 0..600, `last_credited_at`, `active_session_id`, `exhausted_at`, `xmin` | |
-| `reading_sessions` | `id`, `user_id`, `article_id`, `edition_id`, `kind` (`DailyEdition/Archive`), `client_instance_id`, `started_at`, `last_heartbeat_at`, `last_sequence`, `credited_seconds`, `ended_at` | índice (`user_id`, `started_at` DESC); purga a 90 días |
+| `daily_usage` | (`user_id`, `usage_date`) PK, `consumed_seconds` CHECK 0..600, `last_credited_at`, `active_session_id`, `exhausted_at` | Sin `xmin`: se bloquea con `FOR UPDATE` (ADR-023) |
+| `reading_sessions` | `id`, `user_id`, `article_id`, `edition_id`, `kind` (`DailyEdition/Archive`), `client_instance_id`, `usage_date`, `started_at`, `last_heartbeat_at`, `last_sequence`, `credited_seconds` | índice (`user_id`, `started_at` DESC); purga a 90 días (pendiente, M9) |
 | `reading_history` | (`user_id`, `article_id`) PK, `first_read_at`, `last_read_at`, `total_seconds`, `completed` | índice (`user_id`, `last_read_at` DESC) |
 | `saved_articles` | (`user_id`, `article_id`) PK, `saved_at` | |
 | `user_question_answers` | `id`, `user_id`, `question_id`, `selected_option`, `is_correct`, `answered_at` | UNIQUE(`user_id`, `question_id`) — sin rankings |

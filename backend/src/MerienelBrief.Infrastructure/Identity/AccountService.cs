@@ -23,6 +23,7 @@ public sealed partial class AccountService(
     EmailOutbox outbox,
     IOptions<AuthOptions> options,
     TimeProvider clock,
+    Application.Library.LibraryService library,
     ILogger<AccountService> logger)
 {
     public const int DisplayNameMaxLength = 80;
@@ -309,7 +310,8 @@ public sealed partial class AccountService(
             .OrderBy(t => t.CreatedAt)
             .Select(t => new SessionExportDto(t.CreatedAt, t.ExpiresAt, t.RevokedAt, t.CreatedIp, t.UserAgent))
             .ToListAsync(cancellationToken);
-        return new AccountExportDto(clock.GetUtcNow(), profile, preferences, sessions);
+        var reading = await library.ExportAsync(userId, cancellationToken);
+        return new AccountExportDto(clock.GetUtcNow(), profile, preferences, sessions, reading);
     }
 
     /// <summary>Borrado físico de la cuenta y sus datos en cascada (RGPD, docs/DATABASE.md).</summary>

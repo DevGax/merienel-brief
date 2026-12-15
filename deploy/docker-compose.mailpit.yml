@@ -1,4 +1,5 @@
-# Solo desarrollo y pruebas E2E: Mailpit captura todo el correo saliente (nada sale a Internet).
+# Solo desarrollo y pruebas E2E: Mailpit captura todo el correo saliente (nada sale a Internet) y
+# el migrador siembra la edición de demostración del día (M4; la API lo rechaza en Production).
 # Uso: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml up -d --build
 # Bandeja web y API en http://localhost:8025 (solo en la interfaz local).
 services:
@@ -15,3 +16,8 @@ services:
   api:
     depends_on:
       mailpit: { condition: service_started }
+
+  migrator:
+    command: ["--migrate", "--seed-dev-edition"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging

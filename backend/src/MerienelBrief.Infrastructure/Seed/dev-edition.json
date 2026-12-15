@@ -1,0 +1,268 @@
+{
+  "title": "Edición de demostración",
+  "editorNote": "Contenido de desarrollo escrito a mano para probar la lectura. No es una edición real.",
+  "articles": [
+    {
+      "slug": "la-piedra-de-rosetta",
+      "slot": "Lead",
+      "kind": "Explainer",
+      "category": "historia",
+      "headline": "La piedra de Rosetta, la llave que abrió los jeroglíficos",
+      "subheadline": "Un decreto sacerdotal escrito tres veces permitió leer de nuevo la escritura del antiguo Egipto, olvidada durante siglos.",
+      "summary": "Encontrada en 1799 en el delta del Nilo, la estela repetía el mismo texto en jeroglíficos, en demótico y en griego. Esa coincidencia fue la pista que necesitaba Champollion.",
+      "body": "En julio de 1799, durante la campaña de Napoleón en Egipto, unos soldados franceses que reforzaban un fuerte cerca de la ciudad de Rashid —Rosetta para los europeos— encontraron un bloque de piedra oscura con inscripciones. Medía algo más de un metro de alto y tenía tres bandas de texto.\n\nNadie podía leer la banda superior, escrita en **jeroglíficos**. La del medio estaba en **demótico**, la escritura cotidiana del Egipto tardío. La inferior estaba en **griego antiguo**, una lengua que los eruditos sí entendían.",
+      "context": "La piedra pasó a manos británicas con la capitulación francesa de 1801 y se expone en el Museo Británico desde 1802.",
+      "sections": [
+        {
+          "heading": "Un mismo decreto, tres escrituras",
+          "body": "El texto griego explicaba qué era la piedra: un decreto aprobado por un concilio de sacerdotes en Menfis en el año 196 a. C., en honor del rey Ptolomeo V. Y añadía que debía grabarse en las tres escrituras. Si el contenido era el mismo, el griego podía servir de traducción para los otros dos."
+        },
+        {
+          "heading": "La carrera por descifrarla",
+          "body": "El británico Thomas Young identificó algunos signos dentro de los cartuchos, los óvalos que rodean los nombres reales. Pero fue el francés Jean-François Champollion quien, en 1822, demostró que los jeroglíficos combinaban signos que representaban sonidos con signos que representaban ideas.\n\nA partir de ahí, miles de inscripciones egipcias pudieron leerse de nuevo."
+        }
+      ],
+      "keyFacts": [
+        "La piedra de Rosetta repite un decreto del año 196 a. C. en jeroglíficos, demótico y griego antiguo.",
+        "Champollion demostró en 1822 que los jeroglíficos mezclan signos fonéticos e ideográficos.",
+        "La piedra se expone en el Museo Británico desde 1802."
+      ],
+      "sources": [
+        {
+          "role": "Primary",
+          "publisher": "The British Museum",
+          "title": "The Rosetta Stone (EA24), ficha de la colección",
+          "url": "https://www.britishmuseum.org/collection/object/Y_EA24"
+        },
+        {
+          "role": "Background",
+          "publisher": "Wikipedia",
+          "title": "Piedra de Rosetta",
+          "url": "https://es.wikipedia.org/wiki/Piedra_de_Rosetta"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "¿Por qué la piedra de Rosetta fue clave para leer los jeroglíficos?",
+          "options": [
+            "Porque incluía un alfabeto completo de jeroglíficos",
+            "Porque repetía el mismo texto en griego, una lengua conocida",
+            "Porque estaba firmada por Champollion"
+          ],
+          "correct": 1,
+          "explanation": "El texto griego, que los eruditos podían leer, servía de traducción para las otras dos escrituras."
+        },
+        {
+          "prompt": "¿Quién demostró cómo funcionaban los jeroglíficos?",
+          "options": ["Thomas Young", "Napoleón Bonaparte", "Jean-François Champollion"],
+          "correct": 2,
+          "explanation": "Young identificó algunos signos, pero Champollion explicó el sistema completo en 1822."
+        }
+      ]
+    },
+    {
+      "slug": "me-at-the-zoo-primer-video-de-youtube",
+      "slot": "Explainer",
+      "kind": "Explainer",
+      "category": "tecnologia-ia",
+      "headline": "Diecinueve segundos frente a unos elefantes: el primer vídeo de YouTube",
+      "subheadline": "En abril de 2005, uno de los fundadores subió un clip casero desde el zoo de San Diego. Fue el inicio de la mayor videoteca del mundo.",
+      "summary": "«Me at the zoo» dura 19 segundos y muestra a Jawed Karim hablando de las trompas de los elefantes. Año y medio después, Google compró YouTube.",
+      "body": "El 23 de abril de 2005, Jawed Karim, uno de los tres fundadores de YouTube, subió un vídeo titulado *Me at the zoo*. Dura 19 segundos. Karim aparece delante del recinto de los elefantes del zoo de San Diego y comenta, sin más, que tienen trompas «muy, muy largas».\n\nNo hay música, ni montaje, ni intención de hacerse viral. Y precisamente por eso resume bien la idea original: que cualquiera pudiera publicar un vídeo en internet sin conocimientos técnicos.",
+      "context": "YouTube lo fundaron en 2005 Chad Hurley, Steve Chen y Jawed Karim, que habían trabajado juntos en PayPal.",
+      "sections": [
+        {
+          "heading": "De proyecto pequeño a compra millonaria",
+          "body": "En aquel momento, compartir vídeo era complicado: los archivos pesaban mucho y cada reproductor exigía su propio programa. YouTube permitía verlos directamente en el navegador.\n\nEl crecimiento fue tan rápido que, en octubre de 2006, Google anunció la compra de la empresa por 1650 millones de dólares en acciones."
+        }
+      ],
+      "keyFacts": [
+        "El primer vídeo de YouTube, «Me at the zoo», se subió el 23 de abril de 2005 y dura 19 segundos.",
+        "Google anunció la compra de YouTube en octubre de 2006 por 1650 millones de dólares en acciones."
+      ],
+      "sources": [
+        {
+          "role": "Primary",
+          "publisher": "YouTube",
+          "title": "Me at the zoo (vídeo original)",
+          "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+        },
+        {
+          "role": "Background",
+          "publisher": "Wikipedia",
+          "title": "Me at the zoo",
+          "url": "https://en.wikipedia.org/wiki/Me_at_the_zoo"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "¿Qué aparece en el primer vídeo de YouTube?",
+          "options": ["Un gato tocando el piano", "Uno de los fundadores frente a unos elefantes", "Una presentación de la empresa"],
+          "correct": 1,
+          "explanation": "Jawed Karim grabó 19 segundos delante del recinto de los elefantes del zoo de San Diego."
+        }
+      ]
+    },
+    {
+      "slug": "tardigrados-en-el-espacio",
+      "slot": "Explainer",
+      "kind": "Explainer",
+      "category": "ciencia",
+      "headline": "Los tardígrados que sobrevivieron al vacío del espacio",
+      "subheadline": "Animales de menos de un milímetro viajaron diez días en el exterior de una cápsula en órbita. Muchos volvieron vivos.",
+      "summary": "En 2007, un experimento europeo expuso tardígrados deshidratados al vacío espacial. Fue la primera vez que se comprobó que un animal podía sobrevivir a esas condiciones.",
+      "body": "Los tardígrados, también llamados «osos de agua», miden normalmente menos de un milímetro y viven en musgos, líquenes y sedimentos de casi todo el planeta. Su fama se debe a una habilidad extraordinaria: cuando el entorno se seca, pierden casi toda el agua del cuerpo y entran en un estado de vida latente llamado **criptobiosis**.\n\nEn septiembre de 2007, la misión FOTON-M3 llevó a la órbita terrestre tardígrados en ese estado. Durante diez días permanecieron expuestos al vacío del espacio.",
+      "context": "El experimento, llamado TARDIS, formaba parte de un programa de la Agencia Espacial Europea. Sus resultados se publicaron en 2008 en la revista Current Biology.",
+      "sections": [
+        {
+          "heading": "Qué resistieron y qué no",
+          "body": "La mayoría de los tardígrados expuestos solo al vacío se recuperaron al rehidratarlos en la Tierra, e incluso se reprodujeron con normalidad. La radiación ultravioleta del Sol fue mucho más dura: la supervivencia cayó con fuerza, aunque algunos ejemplares resistieron también a ella.\n\nEstudiar cómo protegen su ADN y sus células interesa tanto a la biología como a la conservación de vacunas o tejidos."
+        }
+      ],
+      "keyFacts": [
+        "En 2007, tardígrados deshidratados sobrevivieron diez días expuestos al vacío del espacio.",
+        "La radiación ultravioleta solar redujo mucho más su supervivencia que el vacío."
+      ],
+      "sources": [
+        {
+          "role": "Primary",
+          "publisher": "Current Biology",
+          "title": "Tardigrades survive exposure to space in low Earth orbit (Jönsson et al., 2008)",
+          "url": "https://doi.org/10.1016/j.cub.2008.06.048"
+        },
+        {
+          "role": "Background",
+          "publisher": "Wikipedia",
+          "title": "Tardigrada",
+          "url": "https://es.wikipedia.org/wiki/Tardigrada"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "¿Qué fue lo más dañino para los tardígrados en órbita?",
+          "options": ["El vacío", "La radiación ultravioleta del Sol", "El frío de la cápsula"],
+          "correct": 1,
+          "explanation": "La mayoría sobrevivió al vacío; la radiación ultravioleta redujo mucho más la supervivencia."
+        }
+      ]
+    },
+    {
+      "slug": "baikal-el-lago-mas-profundo",
+      "slot": "Explainer",
+      "kind": "Explainer",
+      "category": "geografia-culturas",
+      "headline": "Baikal, el lago más profundo y antiguo del planeta",
+      "subheadline": "En el sur de Siberia, una grieta de la corteza terrestre guarda alrededor de una quinta parte del agua dulce superficial no congelada del mundo.",
+      "summary": "Con 1642 metros de profundidad máxima y unos 25 millones de años de edad, el Baikal es un laboratorio natural con especies que no existen en ningún otro lugar.",
+      "body": "El lago Baikal, en Siberia (Rusia), alcanza **1642 metros** de profundidad en su punto más hondo: ningún otro lago del mundo llega tan abajo. Ocupa una fosa tectónica, una zona donde la corteza terrestre se está separando poco a poco, y se calcula que tiene entre 25 y 30 millones de años, lo que lo convierte también en el lago más antiguo conocido.\n\nSu volumen es tan grande que contiene alrededor del 20 % del agua dulce superficial no congelada del planeta.",
+      "context": "La UNESCO lo declaró Patrimonio de la Humanidad en 1996.",
+      "sections": [
+        {
+          "heading": "Una isla biológica",
+          "body": "Su aislamiento y su edad han permitido que evolucionen allí cientos de especies endémicas. La más conocida es la nerpa, la foca del Baikal: una de las pocas focas del mundo que viven solo en agua dulce. Cómo llegaron sus antepasados a un lago situado a cientos de kilómetros del océano sigue siendo objeto de estudio."
+        }
+      ],
+      "keyFacts": [
+        "El Baikal tiene 1642 metros de profundidad máxima, más que ningún otro lago.",
+        "Contiene alrededor del 20 % del agua dulce superficial no congelada del planeta.",
+        "La nerpa, la foca del Baikal, vive solo en agua dulce."
+      ],
+      "sources": [
+        {
+          "role": "Primary",
+          "publisher": "UNESCO World Heritage Centre",
+          "title": "Lake Baikal",
+          "url": "https://whc.unesco.org/en/list/754"
+        },
+        {
+          "role": "Background",
+          "publisher": "Wikipedia",
+          "title": "Lago Baikal",
+          "url": "https://es.wikipedia.org/wiki/Lago_Baikal"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "¿Qué tiene de especial la nerpa?",
+          "options": ["Es una foca que vive solo en agua dulce", "Es un pez que no necesita oxígeno", "Es un ave que no vuela"],
+          "correct": 0,
+          "explanation": "La nerpa es endémica del Baikal y una de las pocas focas exclusivamente de agua dulce."
+        }
+      ]
+    },
+    {
+      "slug": "tres-corazones-y-sangre-azul",
+      "slot": "Explainer",
+      "kind": "Explainer",
+      "category": "naturaleza",
+      "headline": "Tres corazones y sangre azul: así funciona un pulpo",
+      "subheadline": "Su anatomía resuelve de forma muy distinta a la nuestra un mismo problema: llevar oxígeno a todo el cuerpo.",
+      "summary": "Dos corazones bombean la sangre a las branquias y un tercero al resto del cuerpo. Su color azul se debe a una proteína con cobre.",
+      "body": "Un pulpo tiene **tres corazones**. Dos de ellos, llamados branquiales, impulsan la sangre a través de las branquias, donde se oxigena. El tercero, el sistémico, la reparte después por el resto del organismo.\n\nSu sangre es azulada porque transporta el oxígeno con la **hemocianina**, una proteína que contiene cobre. La nuestra es roja por la hemoglobina, que usa hierro. La hemocianina funciona bien en aguas frías y con poco oxígeno, condiciones habituales en muchos de los ambientes donde viven.",
+      "context": "",
+      "sections": [
+        {
+          "heading": "Una inteligencia repartida",
+          "body": "El pulpo común tiene alrededor de 500 millones de neuronas, y aproximadamente dos tercios están en sus brazos y no en el cerebro central. Cada brazo puede explorar y reaccionar al tacto con bastante autonomía, mientras el cerebro coordina el conjunto."
+        }
+      ],
+      "keyFacts": [
+        "El pulpo tiene tres corazones: dos branquiales y uno sistémico.",
+        "Su sangre es azul porque usa hemocianina, una proteína con cobre.",
+        "Unos dos tercios de las neuronas de un pulpo están en sus brazos."
+      ],
+      "sources": [
+        {
+          "role": "Background",
+          "publisher": "Wikipedia",
+          "title": "Octopoda",
+          "url": "https://es.wikipedia.org/wiki/Octopoda"
+        },
+        {
+          "role": "Background",
+          "publisher": "Wikipedia",
+          "title": "Hemocianina",
+          "url": "https://es.wikipedia.org/wiki/Hemocianina"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "¿Por qué la sangre del pulpo es azul?",
+          "options": ["Porque tiene poco oxígeno", "Porque usa hemocianina, con cobre", "Porque vive en agua salada"],
+          "correct": 1,
+          "explanation": "La hemocianina contiene cobre y da a la sangre un color azulado al oxigenarse."
+        }
+      ]
+    },
+    {
+      "slug": "en-venus-un-dia-dura-mas-que-un-ano",
+      "slot": "Brief",
+      "kind": "Brief",
+      "category": "curiosidades",
+      "headline": "En Venus, un día dura más que un año",
+      "subheadline": "El planeta gira tan despacio sobre sí mismo que completa antes una vuelta al Sol.",
+      "summary": "Venus tarda unos 243 días terrestres en girar sobre su eje y unos 225 en dar la vuelta al Sol. Además, gira al revés que casi todos los planetas.",
+      "body": "Venus tarda unos **243 días terrestres** en dar una vuelta completa sobre su eje, pero solo unos **225** en recorrer su órbita alrededor del Sol. Es decir: su día sidéreo es más largo que su año.\n\nY hay otra rareza: gira en sentido contrario al de la Tierra y la mayoría de los planetas. Desde su superficie, el Sol saldría por el oeste y se pondría por el este.",
+      "context": "",
+      "sections": [],
+      "keyFacts": [
+        "Venus tarda unos 243 días terrestres en girar sobre sí mismo y unos 225 en orbitar el Sol."
+      ],
+      "sources": [
+        {
+          "role": "Primary",
+          "publisher": "NASA Science",
+          "title": "Venus",
+          "url": "https://science.nasa.gov/venus/"
+        },
+        {
+          "role": "Background",
+          "publisher": "Wikipedia",
+          "title": "Venus (planeta)",
+          "url": "https://es.wikipedia.org/wiki/Venus_(planeta)"
+        }
+      ],
+      "questions": []
+    }
+  ]
+}
