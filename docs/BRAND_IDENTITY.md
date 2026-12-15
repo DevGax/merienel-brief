@@ -19,7 +19,7 @@ Lo que **no** es: dashboard, SaaS, app de productividad, red social, gamificaci�
 
 - Cabecera tipo "mancheta" de periódico: nombre en serif con versalitas, `BRIEF` en sans espaciada sobre un filete fino de 1 px, con la fecha de edición y "Edición nº" en la línea inferior (como un periódico).
 - Versión compacta horizontal para navegación: `MERIENEL` serif + `BRIEF` sans pequeño.
-- Se dibujará como SVG con texto convertido a trazos (no depende de la fuente cargada).
+- Dibujado como SVG con el texto convertido a trazos (no depende de la fuente cargada): `frontend/public/brand/wordmark.svg` y `wordmark-compact.svg`, generados por `tools/brand/build_brand.py` a partir de Newsreader (wght 560, opsz 72) e Inter (wght 600). En la interfaz se pintan con máscara CSS y `currentColor`, así sirven para ambos temas.
 
 ## 3. Símbolo / monograma
 
@@ -27,6 +27,7 @@ Una **"M" serif** dentro de un círculo fino, con un **sector de 60°** (las 12 
 
 - Usos: favicon, icono de app (PWA futura), pantalla de cierre (el sector se "completa"), marca de agua discreta en compartidos.
 - Favicon: SVG + PNG 32/180/192/512; a 16 px se simplifica a círculo + sector (sin "M").
+- **Archivos (M2):** `brand/monogram.svg` (completo, acento por `--c-accent`), `brand/monogram-mark.svg` (sin sector, para máscara), `favicon.svg` (con `prefers-color-scheme`), `favicon.ico` (16/32/48), `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png` y `manifest.webmanifest`. Se regeneran con `tools/brand/build_brand.py` (ver su cabecera).
 
 ## 4. Paleta
 
@@ -64,7 +65,7 @@ El oscuro no es negro puro ni invertido: tinta cálida sobre papel nocturno, con
 
 ### Categorías
 
-Cada categoría tiene un color de acento **muy desaturado** usado solo en el "cintillo" de categoría (etiqueta + filete), nunca en grandes superficies. Se definen 12 tokens `--cat-*` en ambos temas con contraste ≥ 4.5:1 sobre su fondo; se validarán con un script de contraste en CI.
+Cada categoría tiene un color de acento **muy desaturado** usado solo en el "cintillo" de categoría (etiqueta + filete), nunca en grandes superficies. Se definen 12 tokens `--cat-*` (uno por slug de categoría; la API los expone como `accentToken`) en ambos temas, en `frontend/src/styles/tokens.css`. `npm run check:contrast` (`frontend/scripts/check-contrast.mjs`, también en CI) verifica que los 12 acentos y los 7 colores de texto cumplen ≥ 4.5:1 sobre `--c-paper` y `--c-paper-raised` en los dos temas (76 combinaciones) y que los dos bloques del tema oscuro son idénticos.
 
 ## 5. Tipografía
 

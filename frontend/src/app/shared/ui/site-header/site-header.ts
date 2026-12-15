@@ -1,0 +1,76 @@
+import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+
+import { ThemeToggle } from '../theme-toggle/theme-toggle';
+import { Wordmark } from '../wordmark/wordmark';
+
+@Component({
+  selector: 'mb-site-header',
+  imports: [RouterLink, RouterLinkActive, ThemeToggle, Wordmark],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <header class="bar">
+      <a routerLink="/" class="home" aria-label="MERIENEL BRIEF, inicio">
+        <mb-wordmark variant="compact" />
+      </a>
+      <nav aria-label="Principal">
+        <a routerLink="/concepto" routerLinkActive="active" ariaCurrentWhenActive="page"
+          >El concepto</a
+        >
+        <mb-theme-toggle />
+      </nav>
+    </header>
+  `,
+  styles: `
+    .bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-4);
+      inline-size: min(100% - 2 * var(--gutter), var(--container) - 2 * var(--gutter));
+      margin-inline: auto;
+      padding-block: var(--sp-3);
+      border-bottom: var(--rule-thin);
+    }
+    .home {
+      color: var(--c-ink);
+      inline-size: clamp(8.5rem, 30vw, 12rem);
+      flex-shrink: 0;
+      padding-block: var(--sp-2);
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      font-family: var(--font-sans);
+      font-size: var(--fs-ui);
+    }
+    nav a {
+      white-space: nowrap;
+      color: var(--c-ink-2);
+      text-decoration: none;
+      padding: var(--sp-2);
+    }
+    nav a:hover,
+    nav a.active {
+      color: var(--c-ink);
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+    }
+    .skip-link {
+      position: absolute;
+      inset-inline-start: var(--sp-4);
+      inset-block-start: -4rem;
+      z-index: 10;
+      padding: var(--sp-2) var(--sp-4);
+      background: var(--c-ink);
+      color: var(--c-paper);
+      font-family: var(--font-sans);
+    }
+    .skip-link:focus {
+      inset-block-start: var(--sp-2);
+    }
+  `,
+})
+export class SiteHeader {}

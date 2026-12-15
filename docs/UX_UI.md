@@ -73,6 +73,8 @@ Misma identidad pero en modo "mesa de redacción": densidad mayor, tipografía I
 
 `masthead`, `edition-date`, `category-kicker` (cintillo), `headline`, `deck` (subtítulo), `byline`, `reading-time`, `story-card` (variantes lead/side/grid/brief), `rule` (filete), `drop-cap`, `pull-quote`, `context-box`, `facts-box`, `source-list`, `footnote-ref`, `question-card`, `reading-timer`, `closing-dial`, `typographic-cover`, `empty-state`, `button` (primario/texto), `field`, `toggle`, `tabs`, `toast` (discreto), `dialog`.
 
+**Implementados en M2:** `wordmark` (completo/compacto), `monogram`, `sector-dial` (esfera con sector de N minutos; base del temporizador y la pantalla de cierre), `category-kicker` (usa `accentToken`), `story-card` (lead/side/grid, etiqueta opcional «Muestra», fuente enlazada), `theme-toggle` (automático → claro → oscuro), `site-header` (con enlace «Saltar al contenido»), `site-footer` y estilos de prosa compartidos (`shared/ui/prose.css`). El resto llega con las pantallas que los usan.
+
 ## 6. Responsive
 
 Puntos de corte: 360 (mínimo), 600, 900, 1200, 1600. Móvil primero; la portada pasa de rejilla asimétrica a una columna con jerarquía mantenida. Objetivos táctiles ≥ 44 px.

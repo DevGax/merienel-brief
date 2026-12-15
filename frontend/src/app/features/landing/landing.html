@@ -1,0 +1,85 @@
+<section class="hero" aria-labelledby="hero-title">
+  <p class="dateline">Publicación diaria de conocimiento</p>
+  <mb-wordmark class="masthead" />
+  <h1 id="hero-title">Diez minutos al día.<br />Un mundo más por descubrir.</h1>
+  <p class="intro">
+    Cada día, una edición breve y cuidada sobre historia, ciencia, culturas, ideas y curiosidades.
+    La misma para todos. Con principio y con final.
+  </p>
+</section>
+
+<section class="sixth" aria-labelledby="sixth-title">
+  <mb-sector-dial
+    class="dial"
+    [minutes]="10"
+    label="Esfera de reloj con un sector de diez minutos resaltado"
+  />
+  <div class="sixth-text">
+    <p class="kicker">El sexto de hora</p>
+    <h2 id="sixth-title">
+      Diez minutos son la sexta parte de una hora. Bastan para aprender algo que merece la pena.
+    </h2>
+    <p>
+      Tu reloj de lectura solo avanza mientras lees. Si cambias de pestaña, te distraes o cierras la
+      aplicación, se detiene. Cuando se cumplen los diez minutos, la edición termina: te mostramos
+      lo que has leído y te esperamos mañana.
+    </p>
+    <a routerLink="/concepto" class="more">Cómo funciona, con detalle</a>
+  </div>
+</section>
+
+<section class="pillars" aria-label="Principios">
+  <div>
+    <h2>Una edición al día</h2>
+    <p>
+      Una selección editorial, idéntica para todos los lectores. Sin feeds infinitos ni algoritmos
+      que decidan por ti.
+    </p>
+  </div>
+  <div>
+    <h2>Diez minutos</h2>
+    <p>
+      Un tiempo acotado y generoso. Sin rachas, sin notificaciones, sin trucos para que vuelvas.
+    </p>
+  </div>
+  <div>
+    <h2>Fuentes a la vista</h2>
+    <p>
+      Cada pieza enlaza sus fuentes. Usamos inteligencia artificial para redactar, nunca como fuente
+      de verdad.
+    </p>
+  </div>
+</section>
+
+<section class="sample" aria-labelledby="sample-title">
+  <header class="section-head">
+    <h2 id="sample-title">Así se lee una edición</h2>
+    <p>Tres piezas de muestra para que conozcas el tono y el formato.</p>
+  </header>
+  <div class="front">
+    <mb-story-card class="lead-card" variant="lead" label="Muestra" [story]="lead" />
+    <div class="side">
+      @for (story of side; track story.headline) {
+        <mb-story-card variant="side" label="Muestra" [story]="story" />
+      }
+    </div>
+  </div>
+</section>
+
+<section class="topics" aria-labelledby="topics-title">
+  <header class="section-head">
+    <h2 id="topics-title">Lo que encontrarás cada día</h2>
+    <p>Doce territorios del conocimiento, contados para cualquier persona curiosa.</p>
+  </header>
+  @defer (on viewport) {
+    <mb-landing-categories />
+  } @placeholder {
+    <p class="placeholder">Historia, ciencia, culturas, ideas, naturaleza, arte y mucho más.</p>
+  }
+</section>
+
+<section class="closing" aria-labelledby="closing-title">
+  <h2 id="closing-title">Muy pronto, la primera edición.</h2>
+  <p>Estamos preparando MERIENEL BRIEF. Mientras tanto, conoce cómo funcionará.</p>
+  <a routerLink="/concepto" class="button">Descubre el concepto</a>
+</section>

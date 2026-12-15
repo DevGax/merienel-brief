@@ -19,13 +19,20 @@
 		reverse_proxy {$API_UPSTREAM:api:8080}
 	}
 
-	# Angular: estáticos con caché larga (nombres con hash) y fallback SPA.
+	# Angular: rutas públicas prerenderizadas (ADR-007), estáticos con hash y fallback de cliente.
 	handle {
 		root * /srv
-		@hashed path_regexp \.[0-9a-zA-Z]{8,}\.(js|css|woff2)$
+		# Angular nombra los ficheros con hash como main-QDGICH73.js / chunk-B_tgmaCR.js.
+		@hashed path_regexp -[0-9A-Za-z_-]{8}\.(js|css)$
 		header @hashed Cache-Control "public, max-age=31536000, immutable"
-		header /index.html Cache-Control "no-cache"
-		try_files {path} /index.html
+		# Fuentes y marca: sin hash en el nombre, caché larga pero revalidable.
+		@static path /fonts/* /brand/*
+		header @static Cache-Control "public, max-age=2592000"
+		@html not path_regexp \.(js|css|woff2|png|svg|ico|webmanifest|txt)$
+		header @html Cache-Control "no-cache"
+		header /theme-init.js Cache-Control "no-cache"
+		# /concepto → /concepto/index.html (prerender); el resto, al shell de cliente (index.csr.html).
+		try_files {path} {path}/index.html /index.csr.html
 		file_server
 	}
 }
