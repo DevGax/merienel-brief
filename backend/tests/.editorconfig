@@ -1,0 +1,5 @@
+[*.cs]
+# Nombres de test descriptivos con guiones bajos y fixtures de colección de xUnit.
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA2007.severity = none

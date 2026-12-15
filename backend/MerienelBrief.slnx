@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MerienelBrief.Api/MerienelBrief.Api.csproj" />
+    <Project Path="src/MerienelBrief.Application/MerienelBrief.Application.csproj" />
+    <Project Path="src/MerienelBrief.Domain/MerienelBrief.Domain.csproj" />
+    <Project Path="src/MerienelBrief.Infrastructure/MerienelBrief.Infrastructure.csproj" />
+    <Project Path="src/MerienelBrief.Worker/MerienelBrief.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MerienelBrief.Api.IntegrationTests/MerienelBrief.Api.IntegrationTests.csproj" />
+    <Project Path="tests/MerienelBrief.Domain.Tests/MerienelBrief.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

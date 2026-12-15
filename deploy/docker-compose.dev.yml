@@ -1,0 +1,30 @@
+# Servicios auxiliares para desarrollo local (API con `dotnet run` y Angular con `ng serve`).
+# Uso: docker compose --env-file deploy/.env -f deploy/docker-compose.dev.yml up -d
+name: ${COMPOSE_PROJECT_NAME:-merienel}-dev
+
+services:
+  postgres:
+    image: postgres:17.12-alpine3.24
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Falta POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Falta POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Captura los correos de desarrollo (verificación, recuperación) en http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
+volumes:
+  pgdata_dev:
