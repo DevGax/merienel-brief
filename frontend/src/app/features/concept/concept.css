@@ -1,0 +1,4 @@
+.dial {
+  inline-size: min(12rem, 50%);
+  margin: var(--sp-6) auto;
+}

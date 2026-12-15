@@ -40,6 +40,7 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
 **Estado:** Aceptada · 2026-12-15
 - **Decisión:** prerender estático de landing/legal; zona privada CSR.
 - **Consecuencias:** SEO para lo público, sin servidor Node en producción, contenido privado nunca en HTML servido.
+- **Implementación (M2):** `@angular/ssr` con `outputMode: "static"`; `app.routes.server.ts` declara `Prerender` para `/`, `/concepto`, `/privacidad`, `/terminos` y `Client` para el resto (shell `index.csr.html`, al que Caddy hace fallback). No se incluye `server.ts` ni Express.
 
 ## ADR-008 — FluentValidation para validación de entrada
 **Estado:** Aceptada · 2026-12-15
@@ -92,6 +93,13 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
 - **Contexto:** la optimización `inlineCritical` del build de Angular inserta un `<script>` en línea que la CSP `script-src 'self'` bloquea.
 - **Decisión:** `optimization.styles.inlineCritical = false` en producción. `style-src` mantiene `'unsafe-inline'` porque Angular inyecta los estilos de componentes en `<style>`; riesgo bajo (no ejecuta código). Se evaluará `ngCspNonce` en M9.
 - **Consecuencias:** CSP estricta para scripts; coste de rendimiento despreciable con una única hoja de estilos global pequeña.
+
+## ADR-020 — Hidratación sin réplica de eventos ni hidratación incremental
+**Estado:** Aceptada · 2026-12-15 (M2)
+- **Contexto:** en Angular 22, `provideClientHydration()` activa por defecto la hidratación incremental, que incluye la réplica de eventos (`jsaction`). Ambas insertan en el HTML prerenderizado dos `<script>` en línea que la CSP `script-src 'self'` (ADR-018) bloquea. Detectado con Lighthouse sobre el stack Docker; las pruebas E2E sirven ahora la misma CSP y fallan ante cualquier error de consola.
+- **Decisión:** `provideClientHydration(withNoIncrementalHydration())` y sin `withEventReplay()`. El tema elegido por el usuario se aplica antes del primer pintado con un script externo (`/theme-init.js`), no en línea.
+- **Alternativas:** permitir los scripts por hash en la CSP (el hash cambia con cada versión de Angular y con los tipos de evento; frágil); nonces (exigen un servidor que genere la página en cada petición, descartado por ADR-007).
+- **Consecuencias:** un clic hecho antes de que hidrate la página no se reproduce (los enlaces funcionan igualmente, son `<a href>` reales); los bloques `@defer` no se hidratan de forma incremental. Coste despreciable en páginas públicas de texto.
 
 ## ADR-019 — Microsoft.Testing.Platform como runner de `dotnet test`
 **Estado:** Aceptada · 2026-12-15 (M1)

@@ -18,6 +18,25 @@
   --c-moss: #4f6b4a;
   --c-ochre: #7a5c17;
 
+  /* Acentos de categoría (solo cintillos y filetes; contraste ≥ 4.5:1 verificado por scripts/check-contrast.mjs) */
+  --cat-actualidad: #8a3a2a;
+  --cat-politica-economia: #2f4a6b;
+  --cat-historia: #6e4e2e;
+  --cat-tecnologia-ia: #2d5c63;
+  --cat-ciencia: #3b5a8a;
+  --cat-psicologia: #6a4a7a;
+  --cat-geografia-culturas: #7a5520;
+  --cat-filosofia: #4a4a6a;
+  --cat-naturaleza: #3f6644;
+  --cat-salud: #2f6b5e;
+  --cat-arte-cultura: #8a3a5a;
+  --cat-curiosidades: #7a5c17;
+
+  /* Maquetación */
+  --container: 76rem;
+  --container-narrow: 44rem;
+  --gutter: clamp(1.5rem, 5vw, 4rem);
+
   /* Tipografía */
   --font-serif: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -63,6 +82,18 @@
     --c-ink-blue: #8fb0d6;
     --c-moss: #9db894;
     --c-ochre: #d4b062;
+    --cat-actualidad: #e08a74;
+    --cat-politica-economia: #9cb6d8;
+    --cat-historia: #cdae8a;
+    --cat-tecnologia-ia: #8ec3c9;
+    --cat-ciencia: #9db6e0;
+    --cat-psicologia: #c7a6d6;
+    --cat-geografia-culturas: #d9b27a;
+    --cat-filosofia: #b4b4d6;
+    --cat-naturaleza: #9dc4a2;
+    --cat-salud: #8ccab9;
+    --cat-arte-cultura: #e29ab6;
+    --cat-curiosidades: #d4b062;
   }
 }
 
@@ -77,6 +108,18 @@
   --c-ink-blue: #8fb0d6;
   --c-moss: #9db894;
   --c-ochre: #d4b062;
+  --cat-actualidad: #e08a74;
+  --cat-politica-economia: #9cb6d8;
+  --cat-historia: #cdae8a;
+  --cat-tecnologia-ia: #8ec3c9;
+  --cat-ciencia: #9db6e0;
+  --cat-psicologia: #c7a6d6;
+  --cat-geografia-culturas: #d9b27a;
+  --cat-filosofia: #b4b4d6;
+  --cat-naturaleza: #9dc4a2;
+  --cat-salud: #8ccab9;
+  --cat-arte-cultura: #e29ab6;
+  --cat-curiosidades: #d4b062;
 }
 
 @media (prefers-reduced-motion: reduce) {

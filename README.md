@@ -40,7 +40,11 @@ npm start                                                  # http://localhost:42
 ```
 cd backend  && dotnet test --solution MerienelBrief.slnx
 cd frontend && npm test
+cd frontend && npm run check:contrast
+cd frontend && npx ng build && npm run e2e   # la primera vez: npx playwright install chromium
 ```
+
+Los recursos de marca (logotipo, monograma, favicons) se generan con `tools/brand/build_brand.py`; ver su cabecera.
 
 ## Estructura
 
@@ -48,6 +52,7 @@ cd frontend && npm test
 backend/   .NET 10: Domain · Application · Infrastructure · Api · Worker (+ tests)
 frontend/  Angular 22 (standalone, signals) + Caddyfile
 deploy/    Docker Compose (stack y servicios de desarrollo), .env.example
+tools/     Utilidades de desarrollo (generación de recursos de marca)
 docs/      Producto, arquitectura, datos, API, UX/UI, marca, pipeline, IA, seguridad, testing, roadmap, ADR
 ```
 

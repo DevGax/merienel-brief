@@ -22,11 +22,33 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "{newsreader-latin,newsreader-latin-ext}-standard-{normal,italic}.woff2",
+                "input": "node_modules/@fontsource-variable/newsreader/files",
+                "output": "fonts"
+              },
+              {
+                "glob": "{inter-latin,inter-latin-ext}-standard-normal.woff2",
+                "input": "node_modules/@fontsource-variable/inter/files",
+                "output": "fonts"
+              },
+              {
+                "glob": "LICENSE",
+                "input": "node_modules/@fontsource-variable/newsreader",
+                "output": "fonts/licenses/newsreader"
+              },
+              {
+                "glob": "LICENSE",
+                "input": "node_modules/@fontsource-variable/inter",
+                "output": "fonts/licenses/inter"
               }
             ],
             "styles": [
               "src/styles.css"
-            ]
+            ],
+            "server": "src/main.server.ts",
+            "outputMode": "static"
           },
           "configurations": {
             "production": {

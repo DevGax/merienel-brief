@@ -49,7 +49,13 @@ Más: accesibilidad (axe, 0 violaciones serias/críticas en pantallas principale
 ```
 cd backend  && dotnet test --solution MerienelBrief.slnx   # requiere Docker (Testcontainers)
 cd frontend && npm test
+cd frontend && npm run check:contrast
+cd frontend && npx ng build && npm run e2e     # Playwright + axe sobre el build de producción
 ```
+
+**E2E (desde M2):** `frontend/e2e/` con Playwright y `@axe-core/playwright`. Sirven `dist/frontend/browser` con `e2e/static-server.mjs`, que reproduce el `try_files` del Caddyfile y envía su misma CSP. Cada prueba falla si la página registra errores en consola (incluidas violaciones de CSP). Cubren las páginas públicas en 360/768/1280/1920 px y temas claro/oscuro: axe sin violaciones `serious`/`critical` (WCAG 2.2 AA), sin desbordamiento horizontal, prerender (sin JavaScript), títulos, tema persistente sin destello, enlace de salto y 404. La API se simula por ruta.
+
+**Lighthouse:** se ejecuta a mano contra el stack Docker (`npx lighthouse@13.8.0 http://localhost:8080/<ruta>`), no en CI.
 
 ## 6. Criterio de "hecho" por funcionalidad
 

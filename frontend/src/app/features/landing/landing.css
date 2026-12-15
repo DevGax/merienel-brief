@@ -1,0 +1,213 @@
+:host {
+  display: block;
+  max-inline-size: var(--container);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+section {
+  padding-block: var(--sp-8);
+  border-bottom: var(--rule-thin);
+}
+
+h2 {
+  font-size: var(--fs-h2);
+  font-variation-settings: 'opsz' 48;
+}
+
+.kicker,
+.dateline {
+  margin: 0 0 var(--sp-4);
+  font-family: var(--font-sans);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--c-accent);
+}
+
+/* Portada */
+.hero {
+  text-align: center;
+  padding-block: var(--sp-8) var(--sp-7);
+  border-bottom: var(--rule-strong);
+}
+
+.dateline {
+  color: var(--c-ink-3);
+}
+
+.masthead {
+  inline-size: min(100%, 40rem);
+  margin: 0 auto var(--sp-6);
+  color: var(--c-ink);
+}
+
+.hero h1 {
+  font-size: var(--fs-display);
+  font-weight: 400;
+  font-style: italic;
+  font-variation-settings: 'opsz' 72;
+  letter-spacing: -0.015em;
+  margin-block-end: var(--sp-5);
+}
+
+.intro {
+  max-inline-size: 38rem;
+  margin-inline: auto;
+  font-size: 1.25rem;
+  color: var(--c-ink-2);
+}
+
+/* El sexto de hora */
+.sixth {
+  display: grid;
+  grid-template-columns: minmax(10rem, 22rem) 1fr;
+  gap: var(--sp-8);
+  align-items: center;
+}
+
+.sixth h2 {
+  font-size: var(--fs-h1);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 60;
+}
+
+.sixth-text {
+  max-inline-size: var(--measure);
+}
+
+.more {
+  font-family: var(--font-sans);
+  font-size: var(--fs-ui);
+}
+
+/* Principios: tres columnas separadas por filetes verticales, como un periódico */
+.pillars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.pillars > div {
+  padding-inline: var(--sp-5);
+}
+
+.pillars > div + div {
+  border-inline-start: var(--rule-thin);
+}
+
+.pillars > div:first-child {
+  padding-inline-start: 0;
+}
+
+.pillars h2 {
+  font-size: var(--fs-h3);
+}
+
+.pillars p {
+  color: var(--c-ink-2);
+  margin: 0;
+}
+
+/* Muestra: composición asimétrica */
+.section-head {
+  margin-block-end: var(--sp-6);
+}
+
+.section-head p {
+  color: var(--c-ink-2);
+  margin: 0;
+}
+
+.front {
+  display: grid;
+  grid-template-columns: 7fr 4fr;
+  gap: var(--sp-6);
+}
+
+.lead-card {
+  padding-inline-end: var(--sp-6);
+  border-inline-end: var(--rule-thin);
+}
+
+.side {
+  display: grid;
+  gap: var(--sp-6);
+  align-content: start;
+}
+
+.side > * + * {
+  padding-block-start: var(--sp-6);
+  border-block-start: var(--rule-thin);
+}
+
+.placeholder {
+  color: var(--c-ink-2);
+}
+
+/* Cierre */
+.closing {
+  text-align: center;
+  border-bottom: 0;
+}
+
+.closing p {
+  color: var(--c-ink-2);
+}
+
+.button {
+  display: inline-block;
+  margin-block-start: var(--sp-4);
+  padding: var(--sp-3) var(--sp-6);
+  border: 1px solid var(--c-ink);
+  background: var(--c-ink);
+  color: var(--c-paper);
+  font-family: var(--font-sans);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  transition:
+    background var(--duration),
+    color var(--duration);
+}
+
+.button:hover {
+  background: transparent;
+  color: var(--c-ink);
+}
+
+@media (max-width: 56rem) {
+  .sixth,
+  .front {
+    grid-template-columns: 1fr;
+  }
+
+  .dial {
+    max-inline-size: 14rem;
+    margin-inline: auto;
+  }
+
+  .lead-card {
+    padding-inline-end: 0;
+    padding-block-end: var(--sp-6);
+    border-inline-end: 0;
+    border-block-end: var(--rule-thin);
+  }
+
+  .pillars {
+    grid-template-columns: 1fr;
+    gap: var(--sp-5);
+  }
+
+  .pillars > div,
+  .pillars > div:first-child {
+    padding-inline: 0;
+  }
+
+  .pillars > div + div {
+    border-inline-start: 0;
+    border-block-start: var(--rule-thin);
+    padding-block-start: var(--sp-5);
+  }
+}
