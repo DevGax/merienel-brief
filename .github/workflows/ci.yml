@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (.NET 10)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: backend/global.json
+      - run: dotnet restore MerienelBrief.slnx
+      - run: dotnet build MerienelBrief.slnx --no-restore -c Release
+      # Las pruebas de integración usan Testcontainers (Docker disponible en ubuntu-latest).
+      - run: dotnet test --solution MerienelBrief.slnx --no-build -c Release
+      - name: Comprobar paquetes vulnerables
+        run: |
+          dotnet list MerienelBrief.slnx package --vulnerable --include-transitive | tee vulnerable.txt
+          ! grep -q "tiene los siguientes paquetes vulnerables\|has the following vulnerable packages" vulnerable.txt
+
+  frontend:
+    name: Frontend (Angular 22)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm test
+      - run: npx ng build --configuration production
+      - run: npm audit --audit-level=high --omit=dev
+
+  docker:
+    name: Imágenes Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --target api -t merienel/api:ci backend
+      - run: docker build --target worker -t merienel/worker:ci backend
+      - run: docker build --target web -t merienel/web:ci frontend
+
+  secrets:
+    name: Escaneo de secretos
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: gitleaks (historial completo)
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --exit-code 1

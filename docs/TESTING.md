@@ -1,0 +1,56 @@
+# Estrategia de pruebas
+
+> Estado: **propuesta**. Ninguna prueba existe aún. Regla: ninguna funcionalidad se da por terminada solo porque compila; no se deshabilitan pruebas para que pasen.
+
+## 1. Pirámide
+
+| Nivel | Herramientas | Alcance |
+|---|---|---|
+| Unitarias backend | xUnit v3 con sus asserts nativos (sin librerías de aserciones adicionales) | Dominio puro: transiciones de `ArticleWorkflow`, cálculo de crédito de lectura, selección de edición, puntuación de calidad, cálculo de `UsageDate` por zona horaria |
+| Integración backend | `WebApplicationFactory` + **Testcontainers PostgreSQL** (BD real, no InMemory) | Endpoints, persistencia, migraciones, auth, autorización, rate limiting, ProblemDetails |
+| Concurrencia | Tests de integración con `Task.WhenAll` de N latidos en paralelo desde varias "pestañas" | `consumed_seconds` nunca supera el tiempo real transcurrido ni 600; sin deadlocks; idempotencia de `sequence` |
+| Quartz / pipeline | Worker con Quartz en JobStore PostgreSQL (Testcontainers) y `FakeAIProvider` + fuentes falsas (feeds locales) | Idempotencia de jobs, doble disparo, clúster con 2 schedulers, publicación única, fallback de edición, presupuesto IA |
+| Unitarias frontend | Vitest 5 (runner por defecto del CLI de Angular 22, builder `@angular/build:unit-test`, confirmado en M1) + Angular Testing utilities | Servicios, signals, guards, interceptors, servicio de temporizador/actividad (con fake timers y eventos de visibilidad simulados), componentes |
+| E2E | **Playwright** (multi-navegador, múltiples contextos = "dispositivos", control de reloj `page.clock`, `@axe-core/playwright` para accesibilidad) | Flujos completos contra el stack en Docker |
+| IA real | Suite `LiveAI` manual | Calidad de prompts; coste aprobado antes |
+
+**Por qué Playwright:** soporta varios contextos aislados (simula dispositivos), emulación de visibilidad/foco, control de tiempo, viewports y axe para accesibilidad en una sola herramienta.
+
+## 2. Pruebas críticas del temporizador
+
+1. Latidos cada 15 s durante 60 s ⇒ ~60 s consumidos (tolerancia ±2 s).
+2. Hueco de 5 min sin latidos ⇒ 0 s cobrados por el hueco.
+3. Dos sesiones simultáneas latiendo ⇒ se cobra el tiempo real una sola vez.
+4. Latido repetido (misma `sequence`) ⇒ sin crédito adicional.
+5. 50 latidos concurrentes ⇒ invariantes se mantienen; sin excepciones no controladas.
+6. Agotamiento exacto en 600 s ⇒ estado `Exhausted`, 403 en cuerpo de artículo, cierre disponible.
+7. Cambio de día en zona horaria del usuario (incl. cambio de horario de verano) ⇒ nuevo `UsageDate`, contador a 0.
+8. Cambio de zona horaria ⇒ no permite reinicio inmediato.
+9. Frontend: pestaña oculta / sin foco / sin interacción 60 s ⇒ deja de latir; vuelve ⇒ reanuda.
+
+## 3. E2E (flujos del brief)
+
+Registro → verificación (email capturado por Mailpit en el entorno de test) → login → edición del día → consumo de tiempo (reloj acelerado) → pausa/reanudación → segunda pestaña/contexto → agotamiento y cierre → archivo → guardados → cuestionario → administración (revisar/aprobar artículo, publicar edición) → generación y publicación automática (job disparado manualmente con proveedor IA falso).
+
+Más: accesibilidad (axe, 0 violaciones serias/críticas en pantallas principales), responsive (360, 768, 1280, 1920 px), modo oscuro.
+
+## 4. Datos de prueba
+
+- Seeds de test en código de test, nunca en migraciones de producción.
+- `FakeAIProvider` determinista con fixtures JSON (incluye casos de salida inválida, rechazo, timeout).
+- Feeds RSS de prueba servidos localmente.
+
+## 5. CI (propuesto, GitHub Actions)
+
+`backend: build + unit + integration (Testcontainers)` · `frontend: lint + unit + build` · `e2e: docker compose + Playwright` · `security: gitleaks, dotnet vulnerable packages, npm audit`. Un hito no se cierra con CI en rojo.
+
+## 5 bis. Cómo ejecutar
+
+```
+cd backend  && dotnet test --solution MerienelBrief.slnx   # requiere Docker (Testcontainers)
+cd frontend && npm test
+```
+
+## 6. Criterio de "hecho" por funcionalidad
+
+Código + pruebas al nivel adecuado + pruebas pasando (resultado real pegado en el informe del hito) + documentación actualizada + entrada en `CHANGELOG.md`.

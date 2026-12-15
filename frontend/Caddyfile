@@ -1,0 +1,31 @@
+# SITE_ADDRESS=":80" en desarrollo (HTTP local); en producción, el dominio (TLS automático).
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	# API y comprobación de vida (la de "ready" no se publica).
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM:api:8080}
+	}
+	handle /health/live {
+		reverse_proxy {$API_UPSTREAM:api:8080}
+	}
+
+	# Angular: estáticos con caché larga (nombres con hash) y fallback SPA.
+	handle {
+		root * /srv
+		@hashed path_regexp \.[0-9a-zA-Z]{8,}\.(js|css|woff2)$
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header /index.html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
