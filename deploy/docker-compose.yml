@@ -6,6 +6,20 @@ x-db-env: &db-env
   Database__ConnectionString: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable"
   Editorial__TimeZone: ${EDITORIAL_TIMEZONE:-Europe/Madrid}
 
+# Configuración de la API (también la usa el migrador, que arranca el mismo host).
+x-api-env: &api-env
+  <<: *db-env
+  Auth__PublicBaseUrl: ${PUBLIC_BASE_URL:?Falta PUBLIC_BASE_URL}
+  Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY:?Falta JWT_SIGNING_KEY}
+  Smtp__Host: ${SMTP_HOST:?Falta SMTP_HOST}
+  Smtp__Port: ${SMTP_PORT:-587}
+  Smtp__Security: ${SMTP_SECURITY:-StartTls}
+  Smtp__Username: ${SMTP_USERNAME:-}
+  Smtp__Password: ${SMTP_PASSWORD:-}
+  Smtp__FromAddress: ${SMTP_FROM:?Falta SMTP_FROM}
+  # Solo Caddy (en la red interna) puede fijar la IP del cliente con X-Forwarded-For.
+  Network__TrustedProxies__0: ${INTERNAL_SUBNET:-172.28.0.0/24}
+
 x-logging: &logging
   driver: json-file
   options:
@@ -34,7 +48,7 @@ services:
     build: { context: ../backend, target: api }
     image: merienel/api:local
     command: ["--migrate"]
-    environment: *db-env
+    environment: *api-env
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
@@ -42,7 +56,7 @@ services:
 
   api:
     image: merienel/api:local
-    environment: *db-env
+    environment: *api-env
     depends_on:
       migrator: { condition: service_completed_successfully }
     restart: unless-stopped
@@ -62,6 +76,12 @@ services:
       api: { condition: service_healthy }
     restart: unless-stopped
     logging: *logging
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${INTERNAL_SUBNET:-172.28.0.0/24}
 
 volumes:
   pgdata:

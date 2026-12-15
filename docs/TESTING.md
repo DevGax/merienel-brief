@@ -51,9 +51,18 @@ cd backend  && dotnet test --solution MerienelBrief.slnx   # requiere Docker (Te
 cd frontend && npm test
 cd frontend && npm run check:contrast
 cd frontend && npx ng build && npm run e2e     # Playwright + axe sobre el build de producción
+# Stack completo (Docker + Mailpit) y E2E de extremo a extremo:
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml up -d --build --wait
+cd frontend && npm run e2e:fullstack
 ```
 
 **E2E (desde M2):** `frontend/e2e/` con Playwright y `@axe-core/playwright`. Sirven `dist/frontend/browser` con `e2e/static-server.mjs`, que reproduce el `try_files` del Caddyfile y envía su misma CSP. Cada prueba falla si la página registra errores en consola (incluidas violaciones de CSP). Cubren las páginas públicas en 360/768/1280/1920 px y temas claro/oscuro: axe sin violaciones `serious`/`critical` (WCAG 2.2 AA), sin desbordamiento horizontal, prerender (sin JavaScript), títulos, tema persistente sin destello, enlace de salto y 404. La API se simula por ruta.
+
+**Cuentas (desde M3):**
+- Integración (`MerienelBrief.Api.IntegrationTests/Auth`): flujos completos de registro, verificación, login, refresh (rotación, reutilización, carrera entre pestañas, 8 refresh concurrentes con el mismo token), logout, olvido/restablecimiento, cambio de contraseña, bloqueo, no enumeración, CSRF, atributos de la cookie, `no-store`, perfil y zona horaria, preferencias, exportación, borrado, rate limiting (host aparte con límite 3) y CORS. El correo se captura con `CapturingEmailSender` en lugar de SMTP.
+- `EndpointAuthorizationTests` recorre todos los endpoints registrados: cualquiera que no esté en la lista blanca de públicos debe responder 401 sin token.
+- E2E de interfaz (`e2e/account-pages.spec.ts`, API simulada): páginas de cuenta a 360/1280 px y 2 temas con axe, `noindex`, guard del perfil, errores por campo, reenvío de verificación, login → perfil → preferencias aplicadas → salida, y comprobación de que el token no se guarda en el almacenamiento del navegador. Las pruebas que provocan un 4xx a propósito lo declaran con `allowFailedRequests`; cualquier otro error de consola las hace fallar.
+- **E2E del stack completo** (`e2e-fullstack/`, `npm run e2e:fullstack`): contra Docker (Caddy + API + PostgreSQL + Mailpit). Registro → enlace real leído de la API de Mailpit → verificación → login → atributos reales de la cookie → recarga con sesión recuperada → `no-store` en `/me` → salida; y cabeceras de seguridad en páginas y API. Requiere el stack con `deploy/docker-compose.mailpit.yml`; en CI lo levanta el job `docker` con secretos de un solo uso.
 
 **Lighthouse:** se ejecuta a mano contra el stack Docker (`npx lighthouse@13.8.0 http://localhost:8080/<ruta>`), no en CI.
 

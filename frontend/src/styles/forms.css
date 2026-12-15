@@ -1,0 +1,145 @@
+/* Formularios de cuenta (docs/UX_UI.md): etiquetas visibles, ayuda y error asociados por aria-describedby. */
+.form {
+  display: grid;
+  gap: var(--sp-5);
+  font-family: var(--font-sans);
+  font-size: var(--fs-ui);
+}
+
+.field {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.field > label,
+.legend {
+  font-weight: 600;
+  color: var(--c-ink);
+}
+
+.field input:not([type='checkbox'], [type='radio'], [type='range']),
+.field select {
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-ink-3);
+  border-radius: var(--radius);
+  background: var(--c-paper-raised);
+  color: var(--c-ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.field input[aria-invalid='true'],
+.field select[aria-invalid='true'] {
+  border-color: var(--c-accent);
+  border-width: 2px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--c-ink-3);
+  font-size: var(--fs-meta);
+}
+
+.error {
+  margin: 0;
+  color: var(--c-accent);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: 2.75rem;
+}
+
+.choice input {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  accent-color: var(--c-ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-5);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  padding: var(--sp-2) var(--sp-5);
+  border: 2px solid var(--c-ink);
+  border-radius: var(--radius);
+  background: var(--c-ink);
+  color: var(--c-paper);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.button.secondary {
+  background: transparent;
+  color: var(--c-ink);
+}
+
+.button.danger {
+  border-color: var(--c-accent);
+  background: var(--c-accent);
+  color: var(--c-paper);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-ink-blue);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.form-status {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-inline-start: 3px solid var(--c-moss);
+  background: var(--c-paper-raised);
+  color: var(--c-ink);
+}
+
+.form-status.is-error {
+  border-inline-start-color: var(--c-accent);
+}
+
+.form-status:empty {
+  display: none;
+}
+
+/* Movimiento reducido elegido en la cuenta (además de prefers-reduced-motion). */
+:root[data-reduced-motion] *,
+:root[data-reduced-motion] *::before,
+:root[data-reduced-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

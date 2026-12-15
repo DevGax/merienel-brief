@@ -1,4 +1,8 @@
 <Project>
+  <PropertyGroup>
+    <!-- Permite fijar versiones de dependencias transitivas (parches de seguridad). -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
   <!-- Versiones fijadas de forma central. Paquetes Microsoft en la rama 10.x (.NET 10 LTS, ADR-001). -->
   <ItemGroup Label="Runtime">
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
@@ -13,6 +17,15 @@
     <PackageVersion Include="Serilog.Settings.Configuration" Version="10.0.1" />
     <PackageVersion Include="Serilog.Formatting.Compact" Version="3.1.0" />
     <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.3.1" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageVersion Include="FluentValidation" Version="12.2.0" />
+    <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
+    <PackageVersion Include="MailKit" Version="5.1.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup Label="Transitivas fijadas por seguridad">
+    <!-- GHSA-jhxf-6qff-p2jg (CVE-2026-128145, DoS): llega vía Microsoft.IdentityModel 8.19.2 con 10.0.2. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Label="Tests">
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />

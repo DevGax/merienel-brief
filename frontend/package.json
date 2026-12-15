@@ -8,10 +8,11 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false",
     "test:watch": "ng test",
-    "format": "prettier --write \"src/**/*.{ts,html,css}\" \"e2e/**/*.{ts,mjs}\" \"scripts/**/*.mjs\"",
-    "format:check": "prettier --check \"src/**/*.{ts,html,css}\" \"e2e/**/*.{ts,mjs}\" \"scripts/**/*.mjs\"",
+    "format": "prettier --write \"src/**/*.{ts,html,css}\" \"e2e/**/*.{ts,mjs}\" \"e2e-fullstack/**/*.ts\" playwright.fullstack.config.ts \"scripts/**/*.mjs\"",
+    "format:check": "prettier --check \"src/**/*.{ts,html,css}\" \"e2e/**/*.{ts,mjs}\" \"e2e-fullstack/**/*.ts\" playwright.fullstack.config.ts \"scripts/**/*.mjs\"",
     "e2e": "playwright test",
-    "check:contrast": "node scripts/check-contrast.mjs"
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "e2e:fullstack": "playwright test --config playwright.fullstack.config.ts"
   },
   "private": true,
   "packageManager": "npm@11.21.3",

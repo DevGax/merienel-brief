@@ -6,8 +6,49 @@ _Última actualización: 2026-12-15_
 |---|---|
 | M0 — Análisis y planificación | **Aprobado** por el propietario (2026-12-15) |
 | M1 — Cimientos técnicos | **Completado** y fusionado en `main` (PR #1, CI en verde) |
-| M2 — Identidad visual y sistema de diseño | **Completado en local** (rama `feature/m2-identidad-visual`), pendiente de revisión y commit del propietario |
-| M3 — Autenticación y perfil | Pendiente de aprobación para empezar |
+| M2 — Identidad visual y sistema de diseño | **Completado** y fusionado en `main` (PR #2) |
+| M3 — Autenticación y cuentas | **Completado en local** (rama `feature/m3-autenticacion`), pendiente de revisión y commit del propietario |
+| M4 — Lectura y límite de diez minutos | Pendiente de aprobación para empezar |
+
+## M3 — Autenticación y cuentas (rama `feature/m3-autenticacion`)
+
+### Implementado y verificado
+- **Dominio:** `TimeZoneSchedule` (cambio de zona horaria a la medianoche siguiente, como mucho uno cada 7 días, salta huecos de horario de verano; pedir la zona actual cancela el cambio pendiente) y `UserPreferences` (tema, tamaño de letra 90–150 %, movimiento reducido, categorías).
+- **Identity y sesiones (ADR-021):** `AddIdentityCore` con roles, política de contraseñas NIST (12–128, lista local de comunes, patrones repetitivos, sin «merienel» ni la parte local del email), mensajes en español, bloqueo 5 intentos / 15 min, verificación de email obligatoria. JWT HS256 de 10 min (`sub`, `jti`, `role`). Refresh token rotatorio por familias, guardado como hash, rotación atómica, detección de reutilización con margen de 30 s, cookie `mb_refresh` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`), cabecera `X-CSRF`.
+- **Correo (ADR-022):** cola en memoria con `BackgroundService` y reintentos, SMTP con MailKit, plantillas en español (verificar, cuenta ya existente, restablecer, contraseña cambiada). Claves de Data Protection en PostgreSQL.
+- **API:** `AuthController` (register, verify-email, resend-verification, login, refresh, logout, forgot-password, reset-password, change-password) y `MeController` (GET/PATCH/DELETE `/me`, GET/PUT `/me/preferences`, GET `/me/export`). Deny-by-default (fallback policy) con políticas `RequireEditor`/`RequireAdmin`, 404 ProblemDetails para rutas inexistentes, rate limiting por IP (`auth-strict` 10/min, `auth-session` 60/min), `ForwardedHeaders` con redes de confianza, filtro FluentValidation con `application/problem+json`, `Cache-Control: private, no-store`.
+- **BD:** migración `AccountsAndSessions` (`refresh_tokens`, `user_preferences`, `user_preferred_categories`, `data_protection_keys`, dos columnas en `users`). Comprobado que no toca nada más y que se aplica sobre la BD de M2.
+- **Frontend:** `AuthService` (token solo en memoria, recuperación de sesión al arrancar sin bloquear el pintado, refresh de uno en uno con Web Locks entre pestañas, renovación 1 min antes de caducar, cierre de sesión propagado a otras pestañas), interceptor (Bearer + un reintento tras 401), guards, `safeReturnUrl` contra redirecciones abiertas. Páginas `/registro`, `/entrar`, `/verificar-email`, `/recuperar-contrasena`, `/restablecer-contrasena` y `/perfil` (datos y zona horaria, preferencias de lectura aplicadas al instante, cambio de contraseña, descarga de datos, borrado de cuenta). Todas solo en cliente y con `robots: noindex`. Cabecera con «Entrar» / «Tu cuenta»; en móvil estrecho la navegación pasa a su propia fila.
+- **Stack:** variables `PUBLIC_BASE_URL`, `JWT_SIGNING_KEY`, `SMTP_*` e `INTERNAL_SUBNET` en compose y `.env.example`; `deploy/docker-compose.mailpit.yml` para desarrollo/E2E; Caddy añade HSTS y `Cross-Origin-Opener-Policy`. CI: el job `docker` levanta el stack con secretos de un solo uso y ejecuta la E2E de extremo a extremo.
+
+### Resultados reales de pruebas (2026-12-15)
+- `dotnet test` (Release): **78/78 correctas** (Domain 33, integración 45 contra PostgreSQL real con Testcontainers), tres ejecuciones seguidas sin fallos intermitentes. Incluye el recorrido de **todos** los endpoints (deny-by-default + lista blanca exacta de 12 públicos), 8 refresh concurrentes con el mismo token (rota exactamente uno), reutilización y carrera entre pestañas, y el test de coherencia del modelo EF con las migraciones.
+- `dotnet list package --vulnerable --include-transitive`: ningún paquete vulnerable (se fijó `Microsoft.Bcl.Cryptography` 10.0.16 por GHSA-jhxf-6qff-p2jg, que llegaba vía `Microsoft.IdentityModel` 8.19.2).
+- `npm test`: **30/30 correctas** (nuevas: sesión, refresh compartido, reintento tras 401, `whenReady`, redirecciones seguras).
+- `npm run e2e`: **58/58 correctas** (37 de M2 + 21 de cuenta: axe sin violaciones serias, sin desbordamiento a 360 y 1280 px, `noindex`, flujos con API simulada, token fuera del almacenamiento del navegador).
+- `npm run e2e:fullstack` contra Docker: **2/2 correctas** (registro → correo real en Mailpit → verificación → login → cookie con `HttpOnly`, `Secure`, `SameSite=Strict` y `Path=/api/v1/auth` → sesión recuperada al recargar → `no-store` → salida; cabeceras de seguridad en páginas y API).
+- `ng build`: inicial 338 kB brutos / **92 kB transferidos** (87 kB en M2); `npm audit --omit=dev`: 0 vulnerabilidades; `check:contrast`: 76/76.
+- Comprobado en Docker que la API registra la IP real del cliente (puerta de enlace) y no la de Caddy, así que el rate limiting es por cliente.
+
+### Problemas encontrados y resueltos
+- `[Produces("application/json")]` en los controladores sobrescribía el `Content-Type` de los errores (`problem+json`); se quitó en los controladores de cuenta.
+- La política por defecto respondía 401 a rutas inexistentes (revela qué rutas existen); se añadió un endpoint comodín público que responde 404.
+- `whenReady()` del frontend devolvía siempre el primer estado: tras iniciar sesión, el guard del perfil seguía viendo «anónimo». Lo detectó la E2E; corregido y con prueba unitaria.
+- MailKit 5 cambió la firma de `SendAsync` (ahora recibe `SmtpSendRequest`); se consultó la documentación XML del paquete.
+- La cabecera desbordaba a 360 px con el nuevo enlace; la navegación pasa a una segunda fila en pantallas estrechas.
+
+### Pendiente / no verificado
+- **Lista de contraseñas comunes:** hoy es una lista propia breve (≈60 entradas de 12+ caracteres). Para cumplir bien NIST conviene una lista pública (p. ej. de SecLists, licencia MIT); requiere tu permiso para descargarla.
+- **`audit_logs`** (borrado de cuenta, cambios de rol) llega en M7 con la administración; hoy esos eventos quedan solo en el log estructurado.
+- **Creación del primer administrador:** pendiente de un comando explícito (no hay ningún Admin sembrado).
+- Rate limiting por email/usuario (además de por IP) y los límites de latidos, búsqueda y admin, en sus hitos.
+- La E2E del stack en GitHub Actions se ha preparado pero aún no se ha ejecutado allí (se verá en la PR).
+
+### Riesgos
+- Cola de correo en memoria: si la API se reinicia con mensajes pendientes, se pierden (ADR-022); pasará a outbox persistente con Quartz (M5).
+- Claves de Data Protection sin cifrar en reposo (dependen de la protección de la BD).
+- Margen de 30 s ante reutilización de un refresh rotado (ADR-021): reduce falsos positivos entre pestañas a cambio de no revocar en esa ventana.
+- Heredado de M2: `allowScripts` de npm y la línea editorial (ADR-013), pendiente de hablar antes de M5.
 
 ## M2 — Identidad visual y sistema de diseño (rama `feature/m2-identidad-visual`)
 
@@ -68,9 +109,9 @@ _Última actualización: 2026-12-15_
 - `docker-compose.dev.yml` se ha escrito pero solo se ha validado su sintaxis indirectamente; se usará en M3 (Mailpit).
 
 ### Riesgos y notas para M3
-- **Passkeys de Identity (.NET 10):** el modelo depende de `IdentityOptions.Stores.SchemaVersion`. Al configurar Identity en M3 hay que fijar la versión de esquema explícitamente y comprobar con el test `Model_has_no_changes_missing_from_migrations` que la migración coincide.
+- **Passkeys de Identity (.NET 10):** el modelo depende de `IdentityOptions.Stores.SchemaVersion`. Al configurar Identity en M3 hay que fijar la versión de esquema explícitamente y comprobar con el test `Model_has_no_changes_missing_from_migrations` que la migración coincide. *(Resuelto en M3: `Version1`, test en verde.)*
 - EF Core registra como `Error` la consulta del historial de migraciones en una BD nueva (comportamiento estándar de EF, no es un fallo).
-- `GET /api/v1/categories` es anónimo; en M3 se aplicará deny-by-default con lista explícita de endpoints públicos.
+- `GET /api/v1/categories` es anónimo; en M3 se aplicará deny-by-default con lista explícita de endpoints públicos. *(Resuelto en M3.)*
 
 ## Decisiones abiertas
 - ADR-013: detalle de la línea editorial retrospectiva/curiosidades — **discutir antes de M5**.

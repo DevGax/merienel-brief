@@ -1,0 +1,17 @@
+# Solo desarrollo y pruebas E2E: Mailpit captura todo el correo saliente (nada sale a Internet).
+# Uso: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml up -d --build
+# Bandeja web y API en http://localhost:8025 (solo en la interfaz local).
+services:
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+      MP_MAX_MESSAGES: "500"
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    restart: unless-stopped
+
+  api:
+    depends_on:
+      mailpit: { condition: service_started }
