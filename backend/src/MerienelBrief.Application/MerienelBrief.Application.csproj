@@ -6,5 +6,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <!-- FromSql/ExecuteSql: bloqueo de fila del temporizador (ADR-023). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 </Project>

@@ -65,4 +65,4 @@ M2 puede avanzar en paralelo a M3. M5–M6 dependen solo de M1 y del modelo de a
 | Entorno local desactualizado (Node, .NET 10, Docker) | Bloqueante para M1 | Instalación por parte del propietario (ver informe) |
 | Complejidad del temporizador (edge cases de zona horaria, red) | Medio | Diseño de línea temporal única + batería de pruebas M4 |
 | Requisitos legales (RGPD, términos, licencias) | Medio | Revisión legal antes de M9 |
-| Quartz: disparo manual desde la API con scheduler no iniciado | Bajo | Verificación con test en M5; alternativa: tabla de solicitudes que el Worker consume |
+| Quartz: disparo manual desde la API con scheduler no iniciado | Bajo | **Verificado en M5** (`QuartzClusterTests`: un disparo de la API lo ejecuta un nodo una sola vez) |

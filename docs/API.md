@@ -63,19 +63,24 @@ Implementado en M4 (ADR-023). Todas las respuestas llevan `Cache-Control: privat
 
 ## Administración — roles `Editor` / `Admin`
 
+Todas las rutas de administración llevan `Cache-Control: no-store` y un límite por usuario (`RateLimiting:AdminPermitsPerMinute`, 60 por defecto). El primer `Admin` se concede por consola: `dotnet MerienelBrief.Api.dll --grant-role <email> Admin` (auditado con actor `Cli`).
+
 | Ruta | Rol | Notas |
 |---|---|---|
 | `/admin/articles` (GET, filtros por estado) · `/admin/articles/{id}` | Editor | Detalle con fuentes, afirmaciones, evaluaciones, historial de revisiones. |
 | `POST /admin/articles/{id}/review` `{action, notes, edits?}` | Editor | Aprobar/editar/rechazar/archivar; valida transición; audita. |
 | `/admin/editions` · `POST /admin/editions/{date}/prepare` · `POST …/publish` | Editor | Publicar exige mínimos o confirmación explícita de edición reducida. |
 | `/admin/categories` CRUD + reordenar | Admin | |
-| `/admin/sources` CRUD | Admin | Habilitar requiere licencia verificada. |
-| `/admin/runs` · `/admin/runs/{id}` · `/admin/job-executions` | Editor | |
-| `POST /admin/jobs/{jobKey}/trigger` | Admin | Encola ejecución manual; idempotente; auditado. |
+| `GET /admin/sources` · `GET /admin/sources/{id}` | Admin | Fuentes con licencia, estado y salud (fallos seguidos, último error, próxima lectura). — *M5* |
+| `POST /admin/sources` `{name, connector, endpointUrl, homepageUrl, language, usageMode, reliabilityTier, defaultCategoryId?, fetchIntervalMinutes}` | Admin | → 201 deshabilitada y con licencia `Unverified`. URL https sin credenciales (422 `invalid_endpoint_url`); 422 `source-already-registered` · `invalid-category`. Auditado (`source.create`). — *M5* |
+| `POST /admin/sources/{id}/license` `{licenseType, licenseUrl, note}` | Admin | Registra la verificación (quién y cuándo). `Unverified` no se acepta. Auditado con antes/después (`source.license-verified`). — *M5* |
+| `POST /admin/sources/{id}/enable` · `…/disable` `{reason}` | Admin | Habilitar sin licencia verificada → 422 `license-not-verified` (y además lo impide un `CHECK` en BD). Auditados. — *M5* |
+| `GET /admin/runs?job=&cursor=&limit=` · `GET /admin/runs/{id}` | Editor | Historial de `content_generation_runs`, más reciente primero; `limit` 1–100 (20 por defecto); `job` desconocido → 404 `job-not-found`; cursor inválido → 422 `invalid-cursor`. — *M5* |
+| `POST /admin/jobs/{jobKey}/trigger` (cabecera opcional `Idempotency-Key`, 8–64 de `[A-Za-z0-9_-]`) | Admin | `jobKey`: `ingest`, `cluster`, `cleanup`. Encola el disparo en Quartz: lo ejecuta **un** Worker. 202 `{jobKey, requestId, accepted: true}`; la misma clave otra vez → 200 `accepted: false` y no se repite. 404 `job-not-found` · 422 `invalid-idempotency-key` · 503 `scheduler-not-ready` si ningún Worker ha registrado aún el job. Auditado (`job.trigger`). — *M5* |
 | `/admin/settings` GET/PUT | Admin | Versionado + auditoría; validación de rangos. |
 | `/admin/ai/status` | Editor | Disponibilidad, coste del día/mes vs. presupuesto, errores recientes. |
 | `/admin/users` (listar, cambiar rol, bloquear) | Admin | |
-| `/admin/audit-logs` | Admin | Solo lectura. |
+| `GET /admin/audit-logs?entityType=&cursor=&limit=` | Admin | Solo lectura, más reciente primero. — *M5* |
 
 ## Salud
 

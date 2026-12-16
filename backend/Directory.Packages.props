@@ -12,6 +12,8 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
     <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
@@ -23,6 +25,10 @@
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
     <PackageVersion Include="MailKit" Version="5.1.0" />
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.16" />
+    <!-- Quartz 4 incluye hosting, DI, health check y System.Text.Json; la versión de Quartz.EntityFrameworkCore debe coincidir. -->
+    <PackageVersion Include="Quartz" Version="4.10.0" />
+    <PackageVersion Include="Quartz.EntityFrameworkCore" Version="4.10.0" />
+    <PackageVersion Include="System.ServiceModel.Syndication" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Label="Transitivas fijadas por seguridad">
     <!-- GHSA-jhxf-6qff-p2jg (CVE-2026-128145, DoS): llega vía Microsoft.IdentityModel 8.19.2 con 10.0.2. -->

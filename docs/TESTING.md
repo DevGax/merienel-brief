@@ -30,6 +30,16 @@ Implementadas en M4: 1–8 en `ReadingTimerTests` (integración, PostgreSQL real
 8. Cambio de zona horaria ⇒ no permite reinicio inmediato.
 9. Frontend: pestaña oculta / sin foco / sin interacción 60 s ⇒ deja de latir; vuelve ⇒ reanuda.
 
+## 2 bis. Pruebas del pipeline (M5)
+
+En `Api.IntegrationTests/Pipeline`, contra PostgreSQL real, con un conector falso (`FakeSourceConnector`) y reloj de prueba:
+- **Idempotencia y doble disparo** (`JobIdempotencyTests`): el mismo disparo dos veces y 8 disparos simultáneos ejecutan una vez; ejecución abandonada; paso que falla queda `Failed` con su error.
+- **Clúster** (`QuartzClusterTests`): dos schedulers Quartz en el mismo proceso, con distinto `InstanceId` y el mismo JobStore. Un job sonda con 16 disparos ejecuta 16 veces, sin disparos repetidos, sin solaparse y con los dos nodos participando. La prueba **falla si se quita `UseClustering`**: se comprobó con una mutación temporal, 3 de 3 fallos. Además, un disparo manual desde la API lo ejecuta un nodo exactamente una vez, y repetir la clave no lo repite.
+- **Ingesta, agrupación y limpieza** (`IngestionTests`, `ClusteringAndCleanupTests`): deduplicación entre fuentes, `MetadataOnly`, backoff y deshabilitado automático auditado, `304`, efemérides a `topic_backlog`, `CHECK` de licencia en BD, `audit_logs` append-only incluso con SQL directo.
+- **Administración** (`AdminPipelineApiTests`): roles, ciclo de vida de una fuente con auditoría, validación, paginación de ejecuciones.
+- **Conector** (`SourceConnectorTests`): RSS, Atom, XXE, peticiones condicionales, errores HTTP, tamaño máximo, JSON de efemérides de Wikimedia, consulta y resultados de Wikidata (fecha pedida, calendario gregoriano, años antes de Cristo, duplicados, entidades y enlaces no válidos, idioma que intente alterar la consulta), y la defensa SSRF por dirección y con el manejador real.
+- **En vivo** (`LiveSourcesTests`): las fuentes del seed y la candidata OWID con el conector real. Solo con `MERIENEL_LIVE_SOURCES=1`; en CI se omiten. Wikidata responde 403 a un User-Agent sin contacto real, así que su caso además necesita `MERIENEL_LIVE_CONTACT_URL` (https) y se omite sin ella.
+
 ## 3. E2E (flujos del brief)
 
 Registro → verificación (email capturado por Mailpit en el entorno de test) → login → edición del día → consumo de tiempo (reloj acelerado) → pausa/reanudación → segunda pestaña/contexto → agotamiento y cierre → archivo → guardados → cuestionario → administración (revisar/aprobar artículo, publicar edición) → generación y publicación automática (job disparado manualmente con proveedor IA falso).
@@ -50,6 +60,7 @@ Más: accesibilidad (axe, 0 violaciones serias/críticas en pantallas principale
 
 ```
 cd backend  && dotnet test --solution MerienelBrief.slnx   # requiere Docker (Testcontainers)
+# Ingesta real contra las fuentes (red; Wikidata necesita además $env:MERIENEL_LIVE_CONTACT_URL='https://…'): $env:MERIENEL_LIVE_SOURCES='1'; dotnet test --project tests/MerienelBrief.Api.IntegrationTests -- --filter-class '*LiveSourcesTests'
 cd frontend && npm test
 cd frontend && npm run check:contrast
 cd frontend && npx ng build && npm run e2e     # Playwright + axe sobre el build de producción

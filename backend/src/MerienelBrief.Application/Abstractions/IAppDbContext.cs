@@ -1,9 +1,14 @@
 using MerienelBrief.Domain.Articles;
+using MerienelBrief.Domain.Audit;
 using MerienelBrief.Domain.Catalog;
 using MerienelBrief.Domain.Editions;
+using MerienelBrief.Domain.Jobs;
 using MerienelBrief.Domain.Library;
 using MerienelBrief.Domain.Reading;
+using MerienelBrief.Domain.Sources;
+using MerienelBrief.Domain.Topics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace MerienelBrief.Application.Abstractions;
@@ -33,6 +38,22 @@ public interface IAppDbContext
     DbSet<SavedArticle> SavedArticles { get; }
 
     DbSet<QuestionAnswer> QuestionAnswers { get; }
+
+    DbSet<ContentSource> ContentSources { get; }
+
+    DbSet<SourceItem> SourceItems { get; }
+
+    DbSet<StoryCluster> StoryClusters { get; }
+
+    DbSet<JobRun> JobRuns { get; }
+
+    DbSet<TopicBacklogItem> TopicBacklog { get; }
+
+    /// <summary>Solo inserción (ver <c>AuditLog</c>).</summary>
+    DbSet<AuditLog> AuditLogs { get; }
+
+    /// <summary>Para descartar cambios pendientes tras un fallo parcial (ingesta).</summary>
+    ChangeTracker ChangeTracker { get; }
 
     /// <summary>Transacciones y SQL explícito (bloqueo de fila del temporizador).</summary>
     DatabaseFacade Database { get; }

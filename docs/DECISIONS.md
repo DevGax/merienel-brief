@@ -152,3 +152,46 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
 - **Alternativas:** `jsonb` para listas (sin ventaja mientras no se consulten); sembrar con una migración (prohibido: los seeds de prueba no van en migraciones, TESTING §4).
 - **Consecuencias:** la portada y el temporizador se prueban de extremo a extremo antes de M5. Los textos de demostración no son contenido generado y no deben llegar a producción, cosa que garantiza la comprobación de entorno. M5 sustituirá la cita en línea por la relación con `source_items`.
 
+
+## ADR-025 — Pipeline en clúster: Quartz con JobStore PostgreSQL y registro de ejecuciones como cerrojo de idempotencia
+**Estado:** Aceptada · 2026-12-15 (M5)
+- **Contexto:** los jobs del pipeline deben poder correr en varios Workers sin ejecutarse dos veces, sobrevivir a la caída de un nodo y aceptar disparos manuales desde la administración sin que la API ejecute nada pesado ni llame a la IA.
+- **Decisión:**
+  - Quartz.NET 4 con `AdoJobStore` en PostgreSQL, en clúster: mismo `InstanceName`, `InstanceId` generado, check-in cada 10 s, `[DisallowConcurrentExecution]` en los jobs y misfire `FireAndProceed`. Las tablas `quartz.qrtz_*` se generan con `Quartz.EntityFrameworkCore` dentro de la migración de EF (son idénticas al script oficial) y los schedulers arrancan con `SchemaProvisioning.Validate`.
+  - **Doble cerrojo.** Quartz evita que dos nodos tomen el mismo disparo. `content_generation_runs` evita que un mismo trabajo se haga dos veces aunque llegue repetido: UNIQUE(`kind`, `idempotency_key`) e `INSERT … ON CONFLICT DO NOTHING` al empezar. Las claves son `schedule:{trigger}:{disparo UTC}` y `manual:{Idempotency-Key}`. Una fila `Running` de más de 120 min se da por abandonada (`Failed`) antes de cada arranque.
+  - La API registra Quartz con el mismo JobStore pero **no arranca el scheduler**: `IJobScheduler` solo encola el disparo (`TriggerJob` con una `TriggerKey` derivada de la clave de idempotencia; si ya existe, `accepted: false`). Si el job aún no está en el JobStore (ningún Worker ha arrancado), responde 503 `scheduler-not-ready`.
+  - Quartz usa `TimeProvider.System` aunque la aplicación inyecte otro reloj: el reloj editorial de las pruebas no debe mover los disparos.
+  - Modelo: `source_items.cluster_id` en lugar de `story_cluster_items` (un item está en un cluster como mucho). `canonical_url` con índice **no único**: dos efemérides distintas pueden citar la misma página, y en los feeds la deduplicación por URL se hace en la aplicación. Se descarta `scheduled_job_executions`, porque su papel lo cubren `content_generation_runs` y `quartz.qrtz_fired_triggers`.
+  - `audit_logs` es append-only por **trigger** (`BEFORE UPDATE OR DELETE OR TRUNCATE` ⇒ `insufficient_privilege`). Protege incluso frente al rol propietario de la aplicación, que es el que usa hoy el stack.
+- **Alternativas:** Hangfire (otro almacenamiento y otra semántica de reintentos; el stack de ADR-001 y el Worker de ADR-002 ya son Quartz); `advisory locks` propios (reimplementan lo que Quartz ya hace en clúster); confiar solo en Quartz (un disparo recuperado o un doble clic podrían repetir trabajo); permisos de rol en lugar de trigger (exigen separar el rol de migración del de ejecución, que se hará en el endurecimiento de M9 y es compatible con el trigger).
+- **Consecuencias:** con dos Workers no se repite ningún disparo y el job exclusivo nunca se solapa. Lo comprueba una prueba que **falla si se quita la configuración de clúster** (concurrencia 2) y que se validó también en Docker con `--scale worker=2` y la caída de un nodo. La purga de `audit_logs` (RGPD: anonimizar el actor al borrar una cuenta) necesitará una función `SECURITY DEFINER` específica cuando se implemente.
+
+## ADR-026 — Fuentes de M5: conectores oficiales, licencia en el modelo y efemérides solo como metadatos
+**Estado:** Aceptada · 2026-12-15 (M5). El origen de las efemérides y la tercera fuente A se revisan en ADR-027.
+- **Contexto:** el propietario eligió para M5 fuentes institucionales de nivel A por RSS oficial (Comisión Europea, Eurostat, data.europa.eu) y un conector de efemérides con APIs oficiales que alimente `topic_backlog`, con Wikipedia y Wikidata registradas pero deshabilitadas hasta verificar su licencia.
+- **Decisión:**
+  - Dos conectores: `Feed` (RSS/Atom) y `WikimediaOnThisDay` (API de Wikimedia, `selected` por día). No hay scraping ni lectura de HTML.
+  - La licencia es un dato: `license_type`, URL, nota, quién y cuándo. Habilitar exige licencia verificada, y lo comprueban el dominio y un `CHECK` en BD. El seed registra EC y Eurostat (CC BY 4.0, verificadas el 2026-12-15) y Wikimedia `Unverified` y deshabilitada.
+  - data.europa.eu no tiene feed RSS/Atom oficial (todas las URL candidatas dan 404): **no se registra**. La tercera fuente la decide el propietario; candidata probada: Our World in Data (Atom, CC BY).
+  - Efemérides: `MetadataOnly`. Se guardan el texto breve del hecho, el año y las páginas de referencia, nunca el `extract` CC BY-SA. Cada hecho propone un tema `Ephemeris` que un editor revisará; no es contenido publicable por sí mismo.
+  - `User-Agent` con URL de contacto https obligatoria (`INGESTION_CONTACT_URL`): la exige la política de la API de Wikimedia y es buena práctica con cualquier fuente.
+- **Alternativas:** raspar el catálogo de data.europa.eu (prohibido por `CLAUDE.md`); usar su API SPARQL o de búsqueda como «feed» (no es un canal de novedades y no hay garantía de estabilidad); guardar el extracto de Wikipedia con atribución CC BY-SA (obligaría a licenciar igual lo derivado).
+- **Consecuencias:** hoy hay dos fuentes de nivel A habilitadas. El criterio «≥ 3 fuentes» de M5 queda pendiente de la decisión del propietario. El feed «en español» de la Comisión trae en inglés los textos no traducidos, y Eurostat solo publica en inglés: la redacción de M6 debe partir de fuentes en inglés.
+
+## ADR-027 — Wikidata (CC0) como tercera fuente A y origen de las efemérides
+**Estado:** Aceptada · 2026-12-16 (M5)
+- **Contexto:** faltaba la tercera fuente A del criterio de M5. El propietario aclaró que la fuente de verdad no tiene que ser una novedad: un hecho del pasado vale si enriquece al lector (`PRODUCT.md` §6 bis). Las efemérides de Wikipedia se basan en texto CC BY-SA, que obligaría a licenciar igual lo derivado, y por eso seguían deshabilitadas.
+- **Decisión:**
+  - Nuevo conector `WikidataOnThisDay` contra el servicio de consultas SPARQL oficial **v2** (`query-next.wikidata.org`, QLever). v1 (`query.wikidata.org`) estará disponible hasta junio de 2027 y puede degradarse desde febrero de 2027, así que se empieza en v2. La consulta usa solo SPARQL 1.1 estándar (sin `wikibase:label`, que es una extensión).
+  - Licencia: los datos estructurados de Wikidata son CC0 ([Wikidata:Copyright](https://www.wikidata.org/wiki/Wikidata:Copyright), leído el 2026-12-16). Se registra `Cc0`, `FullTextAllowed`, nivel 1, verificada y habilitada en el seed (migración `WikidataEphemerides`). Solo se guardan etiqueta, descripción, fecha, número de Wikipedias y enlaces; el artículo de Wikipedia es solo una referencia y no se lee.
+  - Consulta por día con dos cupos: hechos con fecha exacta (P585; 30 con ≥ 15 Wikipedias) y nacimientos (P569; 20 con ≥ 60 Wikipedias), con artículo en la Wikipedia del idioma de la fuente. Se descartan los descubrimientos (P575): en la prueba real eran casi todos asteroides.
+  - Solo fechas con precisión de día en **calendario gregoriano**: Wikidata normaliza las fechas julianas al gregoriano y la efeméride caería en un día que no es el que se conmemora.
+  - El idioma de la fuente se valida antes de entrar en la consulta, y el endpoint no admite consulta propia.
+  - La fuente de Wikimedia sigue registrada y deshabilitada, ahora con el motivo «sustituida por Wikidata».
+- **Alternativas:** Our World in Data (CC BY, en inglés y más de actualidad que de efemérides; queda como candidata para la sección de fondo); verificar y habilitar Wikipedia (CC BY-SA); Europeana o datos.bne.es (metadatos CC0 declarados, sin verificar; posibles más adelante).
+- **Consecuencias:**
+  - El criterio «≥ 3 fuentes A» se cumple con EC, Eurostat y Wikidata.
+  - El servicio de consultas responde 403 a un User-Agent sin contacto real, así que `INGESTION_CONTACT_URL` debe ser una URL de contacto de verdad.
+  - Un hecho con fecha registrada en calendario juliano no aparece en ningún día: se prefiere perderlo a fecharlo mal.
+  - Entre los resultados hay temas que no encajan con la línea editorial (sucesos violentos, finales deportivas, páginas «Anexo:»). Filtrarlos es triaje editorial de M6 y M7, no de la ingesta.
+  - La mezcla diaria (actualidad, efeméride y fondo) se cierra en M6.

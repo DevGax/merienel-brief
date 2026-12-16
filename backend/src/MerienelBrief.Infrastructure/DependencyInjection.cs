@@ -1,4 +1,7 @@
 using MerienelBrief.Application.Abstractions;
+using MerienelBrief.Application.Common;
+using MerienelBrief.Application.Pipeline;
+using MerienelBrief.Infrastructure.Ingestion;
 using MerienelBrief.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -13,6 +16,16 @@ public static class DependencyInjection
     {
         services.AddOptions<DatabaseOptions>()
             .Bind(configuration.GetSection(DatabaseOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        services.AddOptions<EditorialOptions>()
+            .Bind(configuration.GetSection(EditorialOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<EditorialOptions>, EditorialOptionsValidator>();
+        services.AddOptions<PipelineOptions>()
+            .Bind(configuration.GetSection(PipelineOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -31,6 +44,28 @@ public static class DependencyInjection
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         services.AddScoped<IUserTimeZones, Identity.UserTimeZones>();
         services.AddScoped<Seed.DevEditionSeeder>();
+        services.AddSingleton<IEditorialCalendar, EditorialCalendar>();
+        services.AddScoped<IIdentityCleanup, Identity.IdentityCleanup>();
+
+        return services;
+    }
+
+    /// <summary>Conectores de fuentes (solo el Worker lee fuentes; la API nunca hace peticiones salientes).</summary>
+    public static IServiceCollection AddSourceConnectors(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<IngestionHttpOptions>()
+            .Bind(configuration.GetSection(IngestionHttpOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(o => o.ContactUrl.StartsWith("https://", StringComparison.Ordinal), "Ingestion:ContactUrl debe ser https.")
+            .ValidateOnStart();
+        services.AddHttpClient(HttpSourceConnector.ClientName, (sp, client) =>
+            {
+                var options = sp.GetRequiredService<IOptions<IngestionHttpOptions>>().Value;
+                client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(options.UserAgent);
+            })
+            .ConfigurePrimaryHttpMessageHandler(SourceHttpHandler.Create);
+        services.AddScoped<ISourceConnector, HttpSourceConnector>();
 
         return services;
     }

@@ -1,6 +1,9 @@
+using MerienelBrief.Application.Admin;
 using MerienelBrief.Application.Catalog;
+using MerienelBrief.Application.Common;
 using MerienelBrief.Application.Editions;
 using MerienelBrief.Application.Library;
+using MerienelBrief.Application.Pipeline;
 using MerienelBrief.Application.Reading;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,6 +19,15 @@ public static class DependencyInjection
         services.AddScoped<ReadingService>();
         services.AddScoped<LibraryService>();
         services.AddScoped<EditionPublisher>();
+        services.AddScoped<Auditor>();
+        services.AddScoped<JobRunLedger>();
+        services.AddScoped<IngestionService>();
+        services.AddScoped<ClusteringService>();
+        services.AddScoped<CleanupService>();
+        services.AddScoped<PipelineRunner>();
+        services.AddScoped<AdminSourcesService>();
+        services.AddScoped<AdminPipelineService>();
+        services.AddScoped<AuditLogQueries>();
         return services;
     }
 }

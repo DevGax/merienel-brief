@@ -13,7 +13,7 @@ Publicación digital de microaprendizaje: una edición diaria, la misma para tod
 ## Arranque rápido (stack completo en Docker)
 
 ```
-cp deploy/.env.example deploy/.env      # rellena POSTGRES_PASSWORD y JWT_SIGNING_KEY (openssl rand -base64 48)
+cp deploy/.env.example deploy/.env      # rellena POSTGRES_PASSWORD, JWT_SIGNING_KEY (openssl rand -base64 48) e INGESTION_CONTACT_URL (https)
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml up -d --build
 ```
 

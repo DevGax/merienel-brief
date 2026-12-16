@@ -1,15 +1,20 @@
 using MerienelBrief.Application.Abstractions;
 using MerienelBrief.Domain.Accounts;
+using MerienelBrief.Domain.Audit;
 using MerienelBrief.Domain.Articles;
 using MerienelBrief.Domain.Catalog;
 using MerienelBrief.Domain.Editions;
+using MerienelBrief.Domain.Jobs;
 using MerienelBrief.Domain.Library;
 using MerienelBrief.Domain.Reading;
+using MerienelBrief.Domain.Sources;
+using MerienelBrief.Domain.Topics;
 using MerienelBrief.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Quartz;
 
 namespace MerienelBrief.Infrastructure.Persistence;
 
@@ -18,6 +23,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 {
     public const string AppSchema = "app";
     public const string IdentitySchema = "identity";
+    public const string QuartzSchema = "quartz";
+    public const string QuartzTablePrefix = "QRTZ_";
 
     public DbSet<Category> Categories => Set<Category>();
 
@@ -43,6 +50,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<QuestionAnswer> QuestionAnswers => Set<QuestionAnswer>();
 
+    public DbSet<ContentSource> ContentSources => Set<ContentSource>();
+
+    public DbSet<SourceItem> SourceItems => Set<SourceItem>();
+
+    public DbSet<StoryCluster> StoryClusters => Set<StoryCluster>();
+
+    public DbSet<JobRun> JobRuns => Set<JobRun>();
+
+    public DbSet<TopicBacklogItem> TopicBacklog => Set<TopicBacklogItem>();
+
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
     /// <summary>Claves de Data Protection compartidas por todas las instancias (tokens de email y de restablecimiento).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
@@ -58,8 +77,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         base.OnModelCreating(builder);
 
         builder.HasDefaultSchema(AppSchema);
+        builder.HasPostgresExtension("pg_trgm");
         builder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
         ConfigureIdentity(builder);
+
+        // Tablas del JobStore de Quartz en su propio esquema, creadas por migración (no al arrancar).
+        builder.AddQuartzTables(Database.ProviderName, tables =>
+        {
+            tables.Schema = QuartzSchema;
+            tables.TablePrefix = QuartzTablePrefix;
+        });
     }
 
     private static void ConfigureIdentity(ModelBuilder builder)

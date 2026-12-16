@@ -32,7 +32,8 @@ Monolito modular con **dos procesos** que comparten código y base de datos:
 | ASP.NET Core / EF Core | 10.0.x | Se fija la rama 10.x de todos los paquetes Microsoft. |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.x | |
 | EFCore.NamingConventions | 10.0.x | snake_case en PostgreSQL. |
-| Quartz.NET (+ Extensions.Hosting, Serialization.SystemTextJson) | 4.10.x | Publica target `net10.0`. JobStore ADO.NET con PostgreSQL. |
+| Quartz.NET + Quartz.EntityFrameworkCore | 4.10.0 | En la v4, hosting, DI y System.Text.Json vienen en el paquete `Quartz`. JobStore ADO.NET con PostgreSQL. |
+| System.ServiceModel.Syndication | 10.0.x | Lectura de RSS/Atom (paquete oficial de .NET). |
 | Anthropic (SDK oficial C#) | 13.x | Paquete `Anthropic`, repo `anthropics/anthropic-sdk-csharp`. |
 | FluentValidation | 12.x | Validación de entrada (justificado en ADR-008). |
 | Serilog.AspNetCore | 10.x | Logging estructurado (JSON a stdout). |
@@ -57,7 +58,7 @@ Monolito modular con **dos procesos** que comparten código y base de datos:
   /tests
     MerienelBrief.Domain.Tests
     MerienelBrief.Api.IntegrationTests       (Testcontainers PostgreSQL + WebApplicationFactory)
-    (Application.Tests y Worker.IntegrationTests se crearán cuando exista lógica que probar: M4/M5)
+    (Los jobs se prueban en Api.IntegrationTests/Pipeline: comparten la base de datos y la factoría, y dos nodos Quartz se montan dentro del mismo proceso)
 /frontend                          Angular 22 (standalone, signals, zoneless: el CLI 22 ya no incluye zone.js)
 /e2e                               Playwright
 /deploy
@@ -146,16 +147,18 @@ Ver `CONTENT_PIPELINE.md`. Resumen: jobs Quartz en el Worker (ingesta → cluste
 
 ## 8. Quartz.NET
 
-- `AdoJobStore` con el delegado de PostgreSQL, esquema `quartz` (tablas oficiales `qrtz_*`, creadas por migración SQL versionada), `clustered = true` para que un segundo Worker no duplique ejecuciones.
-- Jobs con `[DisallowConcurrentExecution]` y, además, **locks de dominio** (`pg_advisory_xact_lock` por clave lógica, p. ej. fecha de edición) y restricciones únicas en BD: la idempotencia no depende solo de Quartz.
-- Disparo manual desde administración: la API inserta un trigger de una sola ejecución en el JobStore compartido mediante un scheduler no iniciado (solo cliente); el Worker lo ejecuta. **A verificar con test de integración en el hito M5** antes de darlo por válido.
-- Cada ejecución crea un `ScheduledJobExecution` (inicio, fin, estado, error, reintento, métricas).
+*Implementado en M5 (ADR-025).*
+
+- `AdoJobStore` con el delegado de PostgreSQL, esquema `quartz` (tablas `qrtz_*` generadas con `Quartz.EntityFrameworkCore` en la migración de EF, idénticas al script oficial) y en clúster: todos los Workers comparten `InstanceName` y cada uno genera su `InstanceId`. Los schedulers validan el esquema al arrancar y no lo crean.
+- Jobs (`Infrastructure/Scheduling`): `IngestSourcesJob`, `ClusterStoriesJob`, `CleanupJob`, durables y con `[DisallowConcurrentExecution]`. Cada uno delega en `PipelineRunner` (Application), que reserva la ejecución en `content_generation_runs` (`INSERT … ON CONFLICT DO NOTHING` sobre (`kind`, `idempotency_key`)), ejecuta el paso y la cierra con su estado, contadores y `details`. Así la idempotencia no depende solo de Quartz. Los pasos de M6+ que trabajen sobre una clave lógica (p. ej. la fecha de edición) añadirán restricciones únicas propias.
+- Disparo manual: la API registra Quartz con el mismo JobStore pero **no arranca el scheduler**. `IJobScheduler.TriggerAsync` inserta un disparo de una sola ejecución con la clave de idempotencia y lo ejecuta un Worker. Verificado con dos nodos en las pruebas de integración (`QuartzClusterTests`).
+- Calendario configurable en `Scheduler:*` (cron con validación al arrancar). Quartz usa siempre `TimeProvider.System`.
 
 ## 9. Observabilidad
 
 - Serilog → JSON en stdout (Docker recoge y rota logs con `max-size`/`max-file`).
 - Correlation ID por petición y por ejecución de job (`RunId`) en todos los logs.
-- Health checks: `/health/live` y `/health/ready` (BD, y en Worker: JobStore). El estado del proveedor IA se muestra en admin, pero **no** hace fallar `ready` de la API.
+- Health checks: `/health/live` y `/health/ready` en la API (BD). El Worker no expone HTTP; su salud se ve en `quartz.qrtz_scheduler_state` (check-in de cada nodo) y en `/admin/runs`. Un endpoint de salud interno del Worker queda para M9. El estado del proveedor IA se muestra en admin, pero **no** hace fallar `ready` de la API.
 - Métricas de negocio en BD (consultables en admin): ejecuciones, coste IA, artículos por estado. OpenTelemetry se deja como evolución (ADR futuro), no en MVP.
 
 ## 10. Configuración y secretos

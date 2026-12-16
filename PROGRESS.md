@@ -8,8 +8,55 @@ _Última actualización: 2026-12-15_
 | M1 — Cimientos técnicos | **Completado** y fusionado en `main` (PR #1, CI en verde) |
 | M2 — Identidad visual y sistema de diseño | **Completado** y fusionado en `main` (PR #2) |
 | M3 — Autenticación y cuentas | **Completado** y fusionado en `main` (PR #3) |
-| M4 — Lectura y límite de diez minutos | **Completado en local** (rama `feature/m4-lectura`), pendiente de revisión y commit del propietario |
-| M5 — Quartz, fuentes e ingesta | Pendiente de aprobación para empezar |
+| M4 — Lectura y límite de diez minutos | **Completado** y fusionado en `main` (PR #4) |
+| M5 — Quartz, fuentes e ingesta | **Completado en local** (rama `feature/m5-ingesta`), pendiente de revisión y commit del propietario. Criterio «≥ 3 fuentes A» cumplido: EC, Eurostat y Wikidata (ADR-027) |
+| M6 — Generación con IA | Pendiente de aprobación para empezar |
+
+## M5 — Quartz, fuentes e ingesta (rama `feature/m5-ingesta`)
+
+### Implementado y verificado
+- **Dominio:** `ContentSource` (licencia como dato, habilitar exige licencia verificada, intervalo de 15 a 1440 min, backoff exponencial hasta 24 h, deshabilitado automático al 5.º fallo), `SourceItem` (URL canónica, texto plano, huella SHA-256, sin cuerpo en `MetadataOnly`), `StoryCluster` (ventana de 72 h), `JobRun`, `AuditLog`/`AuditActor`, `TopicBacklogItem` (efemérides con fecha validada y referencias https).
+- **Persistencia:** migraciones `IngestionAndScheduling` y `WikidataEphemerides` (conector nuevo en el `CHECK` y fuente sembrada). La primera crea `content_sources`, `source_items`, `story_clusters`, `content_generation_runs`, `audit_logs` (append-only por trigger), `topic_backlog` (GIN `pg_trgm`), las tablas `quartz.qrtz_*` (idénticas al script oficial: columnas y 16 índices) y el seed de fuentes.
+- **Pipeline (Application):** `IngestionService`, `ClusteringService` (hash idéntico o similitud de titular ≥ 0,5), `CleanupService` (items > 30 d no usados, clusters vacíos, sesiones de lectura > 90 d, refresh tokens caducados), `PipelineRunner` + `JobRunLedger` (reserva con `INSERT … ON CONFLICT DO NOTHING`, ejecuciones abandonadas, cierre siempre registrado).
+- **Quartz (ADR-025):** `AdoJobStore` PostgreSQL en clúster, tres jobs `[DisallowConcurrentExecution]` con cron configurable, misfire `FireAndProceed`. El Worker ejecuta; la API solo encola (scheduler no iniciado; 503 si ningún Worker registró el job).
+- **Conectores (ADR-026):** `HttpSourceConnector` (User-Agent con contacto, condicionales, 5 MB, 30 s), `FeedReader` (RSS/Atom sin DTD ni entidades externas), `OnThisDayReader` (sin el extracto CC BY-SA), `WikidataOnThisDayReader` (ADR-027: SPARQL 1.1 contra WDQS v2, hechos y nacimientos del día solo en calendario gregoriano, idioma validado), `SourceHttpHandler` (solo direcciones públicas en cada conexión: defensa SSRF y frente a DNS rebinding).
+- **Fuentes:** EC sala de prensa y Eurostat (CC BY 4.0) y Wikidata efemérides (CC0, leída en su aviso oficial el 2026-12-16), las tres verificadas y habilitadas. Las efemérides de Wikimedia (texto CC BY-SA) siguen registradas y **deshabilitadas**, sustituidas por Wikidata.
+- **API de administración:** `/admin/sources` (alta, licencia, habilitar y deshabilitar), `/admin/runs`, `/admin/jobs/{jobKey}/trigger` (`Idempotency-Key`), `/admin/audit-logs`. Políticas Admin/Editor, límite por usuario, `no-store`, auditoría con actor, rol, IP y correlación. Comando `--grant-role <email> <Rol>` (auditado).
+- **Stack:** servicio `worker` en compose (escalable, `INGESTION_CONTACT_URL` obligatoria, parada ordenada de 60 s); CI actualizado.
+
+### Resultados reales de pruebas (2026-12-15; Wikidata, 2026-12-16)
+- `dotnet build -c Release`: 0 advertencias, 0 errores (`TreatWarningsAsErrors`).
+- `dotnet test --solution MerienelBrief.slnx` tras añadir Wikidata: **250 pruebas, 245 correctas, 0 errores y 5 omitidas** (las 5 en vivo, por diseño) en 2 ejecuciones seguidas. Dominio 104 e integración 146. Las de M5 en integración son 79: idempotencia 5, ingesta 10, agrupación/limpieza/auditoría 4, API de administración 9, clúster 4, conector 42 y en vivo 5. Antes de Wikidata eran 237/233/0/4 en 3 ejecuciones.
+- **Clúster:** prueba con dos schedulers en el mismo proceso y el mismo JobStore: 16 disparos ejecutados 16 veces, ningún disparo repetido, concurrencia máxima 1 y ambos nodos participando. **Prueba de mutación:** sin `UseClustering` falla 3 de 3 veces (concurrencia 2); con él pasa 3 de 3.
+- **Ingesta real en Docker** (stack aislado `merienel-m5e2e`, imágenes con nombre propio para no tocar las locales, 2 Workers, cron de prueba cada minuto): EC 10 items y Eurostat 11; 21 items agrupados en 21 clusters (noticias distintas); 0 ejecuciones duplicadas; ambos nodos en `qrtz_scheduler_state`. Al parar un Worker, el otro siguió ejecutando todos los ciclos y el nodo caído salió del clúster. Stack retirado con `down -v` e imágenes de prueba borradas.
+- **En vivo con el conector real** (`MERIENEL_LIVE_SOURCES=1`): 4/4 (EC, Eurostat, efemérides de Wikimedia y la candidata Our World in Data), también tras añadir la defensa SSRF.
+- **Wikidata contra el servicio real:** la consulta exacta que genera el código (extraída de `WikidataOnThisDayReader.BuildUri`) se ejecutó contra `query-next.wikidata.org` desde el navegador el 2026-12-16: HTTP 200, 0,66 s, 16,8 KB y 30 resultados (18 hechos y 12 nacimientos, de Beethoven al Motín del té). El fixture de la prueba reproduce la forma de esa respuesta. Con un contacto genérico (`example.org`), el servicio responde **403** («Please give a real contact address in your User-Agent»).
+- **En vivo con el conector real y Wikidata** (2026-12-16, con la URL del repositorio como contacto, autorizado por el propietario): **5/5** (EC, Eurostat, Wikidata, Wikimedia y Our World in Data). Todas las entradas de Wikidata llegan con fecha y pasan las reglas de `SourceItem`.
+- `dotnet list package --vulnerable --include-transitive`: ninguna. gitleaks 8.30.1 sobre `backend/src`, `backend/tests` y `docs`: sin hallazgos (en `deploy/` solo marca `deploy/.env`, local e ignorado por git). Frontend sin cambios en este hito.
+
+### Problemas encontrados y resueltos
+- Nombres de la API de Quartz 4 distintos de los recordados (`IQuartzBuilder`, `Exists`, `CronExpression.TryParse`, `WithMisfireInstruction`, `ScheduleJob(…, ScheduleJobOptions, …)`, `GetMetadata`): se comprobaron en la documentación XML del paquete 4.10.0.
+- Quartz tomaba el `TimeProvider` de DI, que en pruebas es el reloj editorial manipulado: se fija `TimeProvider.System`.
+- `ChangeTracker.Clear()` tras un fallo desconectaba las demás fuentes pendientes y la ejecución en curso: cada fuente se recarga por id y la ejecución se vuelve a adjuntar antes de cerrarla.
+- `MaxCharactersFromEntities = 0` significa «sin límite» en `XmlReaderSettings`: se fija a 1024.
+- Un índice único en `canonical_url` habría descartado efemérides distintas que citan la misma página: índice no único y deduplicación por URL solo en feeds.
+- Una prueba nueva destapó que un RSS sin versión lanzaba `NotSupportedException` y la ejecución acababa en error en lugar de contar como fallo de la fuente: se traduce a `SourceFetchException`.
+- El log de peticiones anotaba 500 en errores ya traducidos a 404/422: se registra antes del manejador de excepciones.
+- SECURITY.md prometía un bloqueo de IPs privadas en el cliente de ingesta que no existía: se implementó (`SourceHttpHandler`) en lugar de rebajar el documento.
+- La primera versión de la prueba de clúster pasaba también sin clúster (no detectaba nada): se rehízo para que el segundo nodo arranque mientras el primero ejecuta, y se comprobó con la mutación.
+
+### Pendiente / no verificado
+- Panel de administración en Angular: no forma parte de M5. Solo existe la API; el panel llega con la revisión editorial (M7).
+- Outbox persistente del correo con Quartz (ADR-022 lo dejaba para M5): no se ha hecho; sigue la cola en memoria.
+- Anonimizar el actor de `audit_logs` al borrar una cuenta: necesita una función `SECURITY DEFINER` (ADR-025).
+- Salud del Worker: sin endpoint HTTP; se observa por `qrtz_scheduler_state` y `/admin/runs`.
+- El aviso «relation app.data_protection_keys does not exist» en el arranque de las pruebas sigue sin investigar (ruido de M3).
+
+### Riesgos
+- Wikidata: los hechos con fecha registrada en calendario juliano no aparecen en ningún día (se prefiere perderlos a fecharlos mal), y entre los resultados hay temas que no encajan con la línea editorial (sucesos violentos, finales deportivas, páginas «Anexo:») que el triaje de M6 y M7 tendrá que filtrar. WDQS v1 se retira en junio de 2027; ya se usa v2.
+- Las fuentes A disponibles publican sobre todo en inglés (el feed «es» de la Comisión trae en inglés lo no traducido): la redacción de M6 trabajará a partir del inglés.
+- Si una fuente cambia de formato, se deshabilita sola al 5.º fallo: hay que vigilar `/admin/sources`, porque todavía no hay alertas.
+- La similitud de titulares es léxica: noticias de un mismo tema con titulares muy distintos quedan en clusters separados hasta el triaje con IA (M6).
 
 ## M4 — Lectura y límite de diez minutos (rama `feature/m4-lectura`)
 
@@ -20,7 +67,7 @@ _Última actualización: 2026-12-15_
 - **Edición de demostración:** 6 artículos en español con fuentes reales (`Seed/dev-edition.json`), publicados por `ArticleWorkflow` y `EditionPublisher` con `--seed-dev-edition` (rechazado en Production con código 2, comprobado). En Docker la ejecuta el migrador del overlay de desarrollo/E2E (ADR-024).
 - **Frontend:** `/hoy` (portada con fecha, nº de edición, pieza principal, rejilla, filtro por categoría que solo cambia la vista, marca de leído, estado vacío), `/hoy/:slug` (Markdown restringido sin `innerHTML`, contexto, datos, fuentes, preguntas con primera respuesta, guardar, siguiente pieza, banda «Estás leyendo en otro lugar · Leer aquí»), `/cierre`, `/biblioteca` (historial y guardados). Temporizador en la cabecera (`role="timer"`, anuncios a 5 min, 1 min y al agotar), navegación de lector, guard que lleva a `/cierre` con el tiempo agotado y redirección a `/hoy` tras entrar. Sesión de lectura: latido cada 15 s solo con la pestaña visible, con foco e interacción en los últimos 60 s; pausa al dejar de estarlo y con `fetch keepalive` al cerrar; latido inmediato al volver.
 
-### Resultados reales de pruebas (2026-12-15)
+### Resultados reales de pruebas (2026-12-15; Wikidata, 2026-12-16)
 - `dotnet build -c Release`: 0 advertencias, 0 errores (`TreatWarningsAsErrors`).
 - `dotnet test --solution MerienelBrief.slnx`: **141/141** (dominio 74, integración 67) en 3 ejecuciones seguidas. Pruebas críticas 1–8 de `TESTING.md` §2 en verde, incluida la de 50 latidos concurrentes.
 - Frontend: `ng test` **34/34**; `ng build` sin errores; Playwright **67/67** en 3 ejecuciones completas (9 nuevas de lectura: portada, consumo, pausa por pestaña oculta / sin foco / 60 s sin interacción = prueba crítica 9, segunda pestaña con relevo, agotamiento y cierre, axe y desbordamiento a 360 y 1280 px en claro y oscuro); contraste 76/76; Prettier sin cambios pendientes.
@@ -39,11 +86,12 @@ _Última actualización: 2026-12-15_
 
 ### Pendiente / no verificado
 - Archivo (`/archive/*`) y búsqueda: fuera de M4 (ROADMAP).
-- La purga de `reading_sessions` a 90 días llega con los jobs (M5/M9).
+- La purga de `reading_sessions` a 90 días llega con los jobs (M5/M9). → **Hecho en M5** (`CleanupJob`).
 - El log de arranque en pruebas muestra «relation app.data_protection_keys does not exist» antes de aplicar las migraciones; es ruido de M3, no rompe nada, sin investigar.
 - Revisión visual en dispositivos reales (solo navegador headless).
 
 ### Riesgos
+- Wikidata: los hechos con fecha registrada en calendario juliano no aparecen en ningún día (se prefiere perderlos a fecharlos mal), y entre los resultados hay temas que no encajan con la línea editorial (sucesos violentos, finales deportivas, páginas «Anexo:») que el triaje de M6 y M7 tendrá que filtrar. WDQS v1 se retira en junio de 2027; ya se usa v2.
 - La sesión activa se decide por latidos: si una pestaña en segundo plano sigue latiendo por un navegador que no informa bien de la visibilidad, la otra verá «Leer aquí». El botón lo resuelve.
 - El texto ya descargado puede conservarse tras agotar el tiempo (riesgo aceptado, SECURITY.md).
 - Los artículos de demostración no deben llegar a producción: lo impide la comprobación de entorno y el comando solo existe en el overlay de desarrollo.
@@ -59,7 +107,7 @@ _Última actualización: 2026-12-15_
 - **Frontend:** `AuthService` (token solo en memoria, recuperación de sesión al arrancar sin bloquear el pintado, refresh de uno en uno con Web Locks entre pestañas, renovación 1 min antes de caducar, cierre de sesión propagado a otras pestañas), interceptor (Bearer + un reintento tras 401), guards, `safeReturnUrl` contra redirecciones abiertas. Páginas `/registro`, `/entrar`, `/verificar-email`, `/recuperar-contrasena`, `/restablecer-contrasena` y `/perfil` (datos y zona horaria, preferencias de lectura aplicadas al instante, cambio de contraseña, descarga de datos, borrado de cuenta). Todas solo en cliente y con `robots: noindex`. Cabecera con «Entrar» / «Tu cuenta»; en móvil estrecho la navegación pasa a su propia fila.
 - **Stack:** variables `PUBLIC_BASE_URL`, `JWT_SIGNING_KEY`, `SMTP_*` e `INTERNAL_SUBNET` en compose y `.env.example`; `deploy/docker-compose.mailpit.yml` para desarrollo/E2E; Caddy añade HSTS y `Cross-Origin-Opener-Policy`. CI: el job `docker` levanta el stack con secretos de un solo uso y ejecuta la E2E de extremo a extremo.
 
-### Resultados reales de pruebas (2026-12-15)
+### Resultados reales de pruebas (2026-12-15; Wikidata, 2026-12-16)
 - `dotnet test` (Release): **78/78 correctas** (Domain 33, integración 45 contra PostgreSQL real con Testcontainers), tres ejecuciones seguidas sin fallos intermitentes. Incluye el recorrido de **todos** los endpoints (deny-by-default + lista blanca exacta de 12 públicos), 8 refresh concurrentes con el mismo token (rota exactamente uno), reutilización y carrera entre pestañas, y el test de coherencia del modelo EF con las migraciones.
 - `dotnet list package --vulnerable --include-transitive`: ningún paquete vulnerable (se fijó `Microsoft.Bcl.Cryptography` 10.0.16 por GHSA-jhxf-6qff-p2jg, que llegaba vía `Microsoft.IdentityModel` 8.19.2).
 - `npm test`: **30/30 correctas** (nuevas: sesión, refresh compartido, reintento tras 401, `whenReady`, redirecciones seguras).
@@ -83,6 +131,7 @@ _Última actualización: 2026-12-15_
 - La E2E del stack en GitHub Actions se ha preparado pero aún no se ha ejecutado allí (se verá en la PR).
 
 ### Riesgos
+- Wikidata: los hechos con fecha registrada en calendario juliano no aparecen en ningún día (se prefiere perderlos a fecharlos mal), y entre los resultados hay temas que no encajan con la línea editorial (sucesos violentos, finales deportivas, páginas «Anexo:») que el triaje de M6 y M7 tendrá que filtrar. WDQS v1 se retira en junio de 2027; ya se usa v2.
 - Cola de correo en memoria: si la API se reinicia con mensajes pendientes, se pierden (ADR-022); pasará a outbox persistente con Quartz (M5).
 - Claves de Data Protection sin cifrar en reposo (dependen de la protección de la BD).
 - Margen de 30 s ante reutilización de un refresh rotado (ADR-021): reduce falsos positivos entre pestañas a cambio de no revocar en esa ventana.
@@ -100,7 +149,7 @@ _Última actualización: 2026-12-15_
 - **Caddy:** `try_files {path} {path}/index.html /index.csr.html`; corregida la caché de ficheros con hash; caché para fuentes y marca; `no-cache` para HTML y `theme-init.js`. `robots.txt`.
 - **CI:** contraste + E2E (Playwright, Chromium) en el job de frontend, con informe como artefacto si falla.
 
-### Resultados reales de pruebas (2026-12-15)
+### Resultados reales de pruebas (2026-12-15; Wikidata, 2026-12-16)
 - `npm test`: **19/19 correctas** (8 archivos).
 - `npm run e2e`: **37/37 correctas**: 4 páginas × 4 anchos (360/768/1280/1920) × 2 temas sin violaciones axe `serious`/`critical` (WCAG 2.2 AA) ni desbordamiento horizontal ni errores de consola bajo la CSP de producción; prerender verificado sin JavaScript; títulos, tema persistente, salto al contenido y 404.
 - `npm run check:contrast`: 76/76 combinaciones ≥ 4.5:1.
@@ -119,6 +168,7 @@ _Última actualización: 2026-12-15_
 - Lighthouse no está en el CI (ejecución manual documentada en `docs/TESTING.md`).
 
 ### Riesgos
+- Wikidata: los hechos con fecha registrada en calendario juliano no aparecen en ningún día (se prefiere perderlos a fecharlos mal), y entre los resultados hay temas que no encajan con la línea editorial (sucesos violentos, finales deportivas, páginas «Anexo:») que el triaje de M6 y M7 tendrá que filtrar. WDQS v1 se retira en junio de 2027; ya se usa v2.
 - `npm` avisa de 4 dependencias con scripts de instalación sin aprobar (`esbuild`, `lmdb`, `msgpackr-extract`, `@parcel/watcher`), todas de la cadena de build de Angular; el build funciona. Conviene decidir la política `allowScripts` del proyecto.
 - Las piezas de muestra de la landing son texto fijo comprobado a mano; se sustituirán por contenido real cuando exista la primera edición.
 
@@ -135,7 +185,7 @@ _Última actualización: 2026-12-15_
 - Docker: imagen backend multi-etapa (targets `api`/`worker`, Debian con ICU/tzdata, usuario no root, healthcheck), imagen web (build Node 26 → Caddy 2.11) con cabeceras de seguridad y CSP, Compose del stack (postgres → migrator → api → web) y Compose de desarrollo (PostgreSQL + Mailpit). Logs con rotación.
 - CI (`.github/workflows/ci.yml`): build y tests .NET, paquetes vulnerables, formato/tests/build/audit del frontend, build de las 3 imágenes, gitleaks sobre el historial.
 
-### Resultados reales de pruebas (2026-12-15)
+### Resultados reales de pruebas (2026-12-15; Wikidata, 2026-12-16)
 - Backend `dotnet test --solution MerienelBrief.slnx` (Debug y Release): **30/30 correctas** (Domain 18, integración 12 con PostgreSQL 17 en Testcontainers), ~34 s.
 - Frontend `npm test`: **4/4 correctas** (3 archivos). `ng build` producción sin avisos; 227 kB brutos / 63 kB transferidos.
 - Stack Docker desde BD vacía: migrator aplica migraciones y termina; `api` healthy; vía Caddy (`localhost:8080`): `/health/live` 200, `/api/v1/categories` 200 con 12 categorías, `/` 200, fallback SPA 200, cabeceras CSP/nosniff/referrer presentes; consola del navegador sin errores.
