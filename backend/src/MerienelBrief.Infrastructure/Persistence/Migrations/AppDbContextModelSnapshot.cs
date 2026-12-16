@@ -21,6 +21,7 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                 .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("MerienelBrief.Domain.Accounts.UserPreferences", b =>
@@ -395,6 +396,81 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MerienelBrief.Domain.Audit.AuditLog", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("ActorRole")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("actor_role");
+
+                    b.Property<string>("After")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after");
+
+                    b.Property<string>("Before")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<string>("EntityId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("entity_id");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("entity_type");
+
+                    b.Property<string>("Ip")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ip");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_audit_logs");
+
+                    b.HasIndex("ActorId")
+                        .HasDatabaseName("ix_audit_logs_actor_id");
+
+                    b.HasIndex("OccurredAt")
+                        .IsDescending()
+                        .HasDatabaseName("ix_audit_logs_occurred_at");
+
+                    b.HasIndex("EntityType", "EntityId")
+                        .HasDatabaseName("ix_audit_logs_entity_type_entity_id");
+
+                    b.ToTable("audit_logs", "app");
+                });
+
             modelBuilder.Entity("MerienelBrief.Domain.Catalog.Category", b =>
                 {
                     b.Property<Guid>("Id")
@@ -735,6 +811,87 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("MerienelBrief.Domain.Jobs.JobRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Details")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("details");
+
+                    b.Property<string>("ErrorSummary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("error_summary");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<int>("ItemsIn")
+                        .HasColumnType("integer")
+                        .HasColumnName("items_in");
+
+                    b.Property<int>("ItemsOut")
+                        .HasColumnType("integer")
+                        .HasColumnName("items_out");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Trigger")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("trigger");
+
+                    b.Property<Guid?>("TriggeredBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("triggered_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_content_generation_runs");
+
+                    b.HasIndex("StartedAt")
+                        .IsDescending()
+                        .HasDatabaseName("ix_content_generation_runs_started_at");
+
+                    b.HasIndex("Kind", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_content_generation_runs_kind_idempotency_key");
+
+                    b.ToTable("content_generation_runs", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_content_generation_runs_kind", "kind IN ('Ingest', 'Cluster', 'Cleanup')");
+
+                            t.HasCheckConstraint("ck_content_generation_runs_status", "status IN ('Running', 'Succeeded', 'PartiallySucceeded', 'Failed', 'Skipped')");
+
+                            t.HasCheckConstraint("ck_content_generation_runs_trigger", "trigger IN ('Schedule', 'Manual', 'Retry')");
+                        });
+                });
+
             modelBuilder.Entity("MerienelBrief.Domain.Library.QuestionAnswer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -947,6 +1104,533 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                     b.ToTable("reading_sessions", "app", t =>
                         {
                             t.HasCheckConstraint("ck_reading_sessions_kind", "kind IN ('DailyEdition', 'Archive')");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Sources.ContentSource", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Connector")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("connector");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DefaultCategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_category_id");
+
+                    b.Property<string>("DisabledReason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("disabled_reason");
+
+                    b.Property<string>("ETag")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("e_tag");
+
+                    b.Property<string>("EndpointUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("endpoint_url");
+
+                    b.Property<int>("FetchIntervalMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("fetch_interval_minutes");
+
+                    b.Property<string>("HomepageUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("homepage_url");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("language");
+
+                    b.Property<string>("LastError")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastFetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_fetched_at");
+
+                    b.Property<string>("LastModified")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("last_modified");
+
+                    b.Property<DateTimeOffset?>("LastSucceededAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_succeeded_at");
+
+                    b.Property<string>("LicenseNote")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("license_note");
+
+                    b.Property<string>("LicenseType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("license_type");
+
+                    b.Property<string>("LicenseUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("license_url");
+
+                    b.Property<DateTimeOffset?>("LicenseVerifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("license_verified_at");
+
+                    b.Property<Guid?>("LicenseVerifiedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("license_verified_by");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("NextFetchAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_fetch_at");
+
+                    b.Property<int>("ReliabilityTier")
+                        .HasColumnType("integer")
+                        .HasColumnName("reliability_tier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UsageMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("usage_mode");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_content_sources");
+
+                    b.HasIndex("DefaultCategoryId")
+                        .HasDatabaseName("ix_content_sources_default_category_id");
+
+                    b.HasIndex("EndpointUrl")
+                        .IsUnique()
+                        .HasDatabaseName("ix_content_sources_endpoint_url");
+
+                    b.ToTable("content_sources", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_content_sources_connector", "connector IN ('Feed', 'WikimediaOnThisDay', 'WikidataOnThisDay')");
+
+                            t.HasCheckConstraint("ck_content_sources_enabled_requires_license", "NOT is_enabled OR (license_type <> 'Unverified' AND license_verified_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_content_sources_interval", "fetch_interval_minutes BETWEEN 15 AND 1440");
+
+                            t.HasCheckConstraint("ck_content_sources_license_type", "license_type IN ('Unverified', 'CcBy40', 'CcBySa40', 'Cc0', 'PublicDomain', 'OpenGovernment', 'Contracted', 'MetadataOnly')");
+
+                            t.HasCheckConstraint("ck_content_sources_reliability", "reliability_tier BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("ck_content_sources_usage_mode", "usage_mode IN ('FullTextAllowed', 'SummaryOnly', 'MetadataOnly')");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("0193c3a0-0000-7000-8000-000000000301"),
+                            Connector = "Feed",
+                            ConsecutiveFailures = 0,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DefaultCategoryId = new Guid("0193c3a0-0000-7000-8000-000000000202"),
+                            DisabledReason = "",
+                            EndpointUrl = "https://ec.europa.eu/commission/presscorner/api/rss?language=es",
+                            FetchIntervalMinutes = 60,
+                            HomepageUrl = "https://ec.europa.eu/commission/presscorner/home/es",
+                            IsEnabled = true,
+                            Language = "es",
+                            LastError = "",
+                            LicenseNote = "Contenido propiedad de la UE bajo CC BY 4.0 salvo indicación en contrario: reutilización permitida citando la fuente e indicando los cambios. Excluidos contenidos de terceros y logotipos.",
+                            LicenseType = "CcBy40",
+                            LicenseUrl = "https://commission.europa.eu/legal-notice_en",
+                            LicenseVerifiedAt = new DateTimeOffset(new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Comisión Europea — Sala de prensa",
+                            ReliabilityTier = 1,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UsageMode = "SummaryOnly"
+                        },
+                        new
+                        {
+                            Id = new Guid("0193c3a0-0000-7000-8000-000000000302"),
+                            Connector = "Feed",
+                            ConsecutiveFailures = 0,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DefaultCategoryId = new Guid("0193c3a0-0000-7000-8000-000000000202"),
+                            DisabledReason = "",
+                            EndpointUrl = "https://ec.europa.eu/eurostat/en/search?p_p_id=estatsearchportlet_WAR_estatsearchportlet&p_p_lifecycle=2&p_p_state=maximized&p_p_mode=view&p_p_resource_id=atom&_estatsearchportlet_WAR_estatsearchportlet_collection=CAT_EURNEW",
+                            FetchIntervalMinutes = 60,
+                            HomepageUrl = "https://ec.europa.eu/eurostat/web/main/news",
+                            IsEnabled = true,
+                            Language = "en",
+                            LastError = "",
+                            LicenseNote = "Contenido editorial de la UE bajo CC BY 4.0 (citar la fuente e indicar cambios); los datos estadísticos se pueden reutilizar, también con fines comerciales, citando la fuente. Excluido material de terceros y logotipos.",
+                            LicenseType = "CcBy40",
+                            LicenseUrl = "https://ec.europa.eu/eurostat/web/main/help/copyright-notice",
+                            LicenseVerifiedAt = new DateTimeOffset(new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Eurostat — Noticias",
+                            ReliabilityTier = 1,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UsageMode = "SummaryOnly"
+                        },
+                        new
+                        {
+                            Id = new Guid("0193c3a0-0000-7000-8000-000000000303"),
+                            Connector = "WikimediaOnThisDay",
+                            ConsecutiveFailures = 0,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DefaultCategoryId = new Guid("0193c3a0-0000-7000-8000-000000000203"),
+                            DisabledReason = "Sustituida por Wikidata (CC0) como origen de efemérides (ADR-027). El texto de Wikipedia es CC BY-SA 4.0: no se habilita sin verificación editorial.",
+                            EndpointUrl = "https://api.wikimedia.org/feed/v1/wikipedia/es/onthisday/selected/{MM}/{DD}",
+                            FetchIntervalMinutes = 1440,
+                            HomepageUrl = "https://es.wikipedia.org",
+                            IsEnabled = false,
+                            Language = "es",
+                            LastError = "",
+                            LicenseNote = "",
+                            LicenseType = "Unverified",
+                            LicenseUrl = "",
+                            Name = "Wikipedia en español — Efemérides (API de Wikimedia)",
+                            ReliabilityTier = 2,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 15, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UsageMode = "MetadataOnly"
+                        },
+                        new
+                        {
+                            Id = new Guid("0193c3a0-0000-7000-8000-000000000304"),
+                            Connector = "WikidataOnThisDay",
+                            ConsecutiveFailures = 0,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 16, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DefaultCategoryId = new Guid("0193c3a0-0000-7000-8000-000000000203"),
+                            DisabledReason = "",
+                            EndpointUrl = "https://query-next.wikidata.org/sparql",
+                            FetchIntervalMinutes = 1440,
+                            HomepageUrl = "https://www.wikidata.org",
+                            IsEnabled = true,
+                            Language = "es",
+                            LastError = "",
+                            LicenseNote = "Los datos estructurados de Wikidata (espacios principal, Property, Lexeme y EntitySchema) están bajo CC0: sin restricciones de reutilización. Solo se guardan etiquetas, descripciones, fechas y enlaces; el texto de Wikipedia (CC BY-SA) no se lee.",
+                            LicenseType = "Cc0",
+                            LicenseUrl = "https://www.wikidata.org/wiki/Wikidata:Copyright",
+                            LicenseVerifiedAt = new DateTimeOffset(new DateTime(2026, 12, 16, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Name = "Wikidata — Efemérides (consulta SPARQL oficial)",
+                            ReliabilityTier = 1,
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 16, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            UsageMode = "FullTextAllowed"
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Sources.SourceItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Author")
+                        .HasMaxLength(201)
+                        .HasColumnType("character varying(201)")
+                        .HasColumnName("author");
+
+                    b.Property<string>("CanonicalUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("canonical_url");
+
+                    b.Property<Guid?>("ClusterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cluster_id");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("content_hash")
+                        .IsFixedLength();
+
+                    b.Property<string>("DiscardReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("discard_reason");
+
+                    b.Property<string>("Excerpt")
+                        .HasMaxLength(4001)
+                        .HasColumnType("character varying(4001)")
+                        .HasColumnName("excerpt");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("external_id");
+
+                    b.Property<DateTimeOffset>("FetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fetched_at");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("language");
+
+                    b.Property<string>("Metadata")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metadata");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(501)
+                        .HasColumnType("character varying(501)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_source_items");
+
+                    b.HasIndex("CanonicalUrl")
+                        .HasDatabaseName("ix_source_items_canonical_url");
+
+                    b.HasIndex("ClusterId")
+                        .HasDatabaseName("ix_source_items_cluster_id");
+
+                    b.HasIndex("ContentHash")
+                        .HasDatabaseName("ix_source_items_content_hash");
+
+                    b.HasIndex("FetchedAt")
+                        .HasDatabaseName("ix_source_items_fetched_at");
+
+                    b.HasIndex("SourceId", "ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_source_items_source_id_external_id");
+
+                    b.HasIndex("Status", "PublishedAt")
+                        .HasDatabaseName("ix_source_items_status_published_at");
+
+                    b.ToTable("source_items", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_source_items_status", "status IN ('New', 'Clustered', 'Used', 'Discarded')");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Sources.StoryCluster", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_seen_at");
+
+                    b.Property<int>("ItemCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("item_count");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TopicLabel")
+                        .IsRequired()
+                        .HasMaxLength(501)
+                        .HasColumnType("character varying(501)")
+                        .HasColumnName("topic_label");
+
+                    b.HasKey("Id")
+                        .HasName("pk_story_clusters");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_story_clusters_category_id");
+
+                    b.HasIndex("Status", "LastSeenAt")
+                        .HasDatabaseName("ix_story_clusters_status_last_seen_at");
+
+                    b.ToTable("story_clusters", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_story_clusters_item_count", "item_count >= 0");
+
+                            t.HasCheckConstraint("ck_story_clusters_status", "status IN ('Open', 'Closed')");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Topics.TopicBacklogItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("AnniversaryDay")
+                        .HasColumnType("integer")
+                        .HasColumnName("anniversary_day");
+
+                    b.Property<int?>("AnniversaryMonth")
+                        .HasColumnType("integer")
+                        .HasColumnName("anniversary_month");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int?>("EventYear")
+                        .HasColumnType("integer")
+                        .HasColumnName("event_year");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("origin");
+
+                    b.PrimitiveCollection<string[]>("ReferenceUrls")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("reference_urls");
+
+                    b.Property<Guid?>("SourceItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_item_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("summary");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("title");
+
+                    b.Property<string>("TopicFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .HasColumnName("topic_fingerprint")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_topic_backlog");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_topic_backlog_category_id");
+
+                    b.HasIndex("SourceItemId")
+                        .HasDatabaseName("ix_topic_backlog_source_item_id");
+
+                    b.HasIndex("Title")
+                        .HasDatabaseName("ix_topic_backlog_title");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Title"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Title"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("TopicFingerprint")
+                        .IsUnique()
+                        .HasDatabaseName("ix_topic_backlog_topic_fingerprint");
+
+                    b.HasIndex("Status", "AnniversaryMonth", "AnniversaryDay")
+                        .HasDatabaseName("ix_topic_backlog_status_anniversary_month_anniversary_day");
+
+                    b.ToTable("topic_backlog", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_topic_backlog_anniversary", "(anniversary_month IS NULL AND anniversary_day IS NULL) OR (anniversary_month BETWEEN 1 AND 12 AND anniversary_day BETWEEN 1 AND 31)");
+
+                            t.HasCheckConstraint("ck_topic_backlog_origin", "origin IN ('AiProposal', 'Editor', 'Ephemeris', 'NewsContext')");
+
+                            t.HasCheckConstraint("ck_topic_backlog_references", "cardinality(reference_urls) >= 1");
+
+                            t.HasCheckConstraint("ck_topic_backlog_status", "status IN ('Proposed', 'Accepted', 'InProgress', 'Used', 'Discarded')");
                         });
                 });
 
@@ -1337,6 +2021,946 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                     b.ToTable("user_tokens", "identity");
                 });
 
+            modelBuilder.Entity("Quartz.quartz.qrtz_blob_triggers", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("TRIGGER_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_name");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<byte[]>("BLOB_DATA")
+                        .HasColumnType("bytea")
+                        .HasColumnName("blob_data");
+
+                    b.HasKey("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .HasName("pk_qrtz_blob_triggers");
+
+                    b.ToTable("qrtz_blob_triggers", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_calendars", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("CALENDAR_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("calendar_name");
+
+                    b.Property<byte[]>("CALENDAR")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("calendar");
+
+                    b.HasKey("SCHED_NAME", "CALENDAR_NAME")
+                        .HasName("pk_qrtz_calendars");
+
+                    b.ToTable("qrtz_calendars", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_cron_triggers", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("TRIGGER_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_name");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<string>("CRON_EXPRESSION")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("cron_expression");
+
+                    b.Property<string>("TIME_ZONE_ID")
+                        .HasColumnType("text")
+                        .HasColumnName("time_zone_id");
+
+                    b.HasKey("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .HasName("pk_qrtz_cron_triggers");
+
+                    b.ToTable("qrtz_cron_triggers", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_execution_history", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("ENTRY_ID")
+                        .HasColumnType("text")
+                        .HasColumnName("entry_id");
+
+                    b.Property<long?>("DUE_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("due_time");
+
+                    b.Property<string>("ERROR_MESSAGE")
+                        .HasColumnType("text")
+                        .HasColumnName("error_message");
+
+                    b.Property<string>("EXCEPTION_TYPE")
+                        .HasColumnType("text")
+                        .HasColumnName("exception_type");
+
+                    b.Property<string>("EXECUTION_LOG")
+                        .HasColumnType("text")
+                        .HasColumnName("execution_log");
+
+                    b.Property<int?>("FAILED_ITEM_COUNT")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_item_count");
+
+                    b.Property<long>("FIRED_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("fired_time");
+
+                    b.Property<string>("FIRE_INSTANCE_ID")
+                        .HasColumnType("text")
+                        .HasColumnName("fire_instance_id");
+
+                    b.Property<string>("INSTANCE_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("instance_name");
+
+                    b.Property<string>("ITEMS")
+                        .HasColumnType("text")
+                        .HasColumnName("items");
+
+                    b.Property<int?>("ITEM_COUNT")
+                        .HasColumnType("integer")
+                        .HasColumnName("item_count");
+
+                    b.Property<string>("JOB_GROUP")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("job_group");
+
+                    b.Property<string>("JOB_INPUT")
+                        .HasColumnType("text")
+                        .HasColumnName("job_input");
+
+                    b.Property<bool?>("JOB_INPUT_TOO_LARGE")
+                        .HasColumnType("bool")
+                        .HasColumnName("job_input_too_large");
+
+                    b.Property<string>("JOB_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("job_name");
+
+                    b.Property<bool?>("MANUAL")
+                        .HasColumnType("bool")
+                        .HasColumnName("manual");
+
+                    b.Property<string>("METRICS")
+                        .HasColumnType("text")
+                        .HasColumnName("metrics");
+
+                    b.Property<int?>("ORIGIN")
+                        .HasColumnType("integer")
+                        .HasColumnName("origin");
+
+                    b.Property<string>("REQUESTED_BY")
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("requested_by");
+
+                    b.Property<int?>("RESULT")
+                        .HasColumnType("integer")
+                        .HasColumnName("result");
+
+                    b.Property<int>("RETRY_ATTEMPT")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("retry_attempt");
+
+                    b.Property<bool>("RETRY_SCHEDULED")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bool")
+                        .HasDefaultValue(false)
+                        .HasColumnName("retry_scheduled");
+
+                    b.Property<long>("RUN_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("run_time");
+
+                    b.Property<long?>("START_DELAY")
+                        .HasColumnType("bigint")
+                        .HasColumnName("start_delay");
+
+                    b.Property<bool>("SUCCEEDED")
+                        .HasColumnType("bool")
+                        .HasColumnName("succeeded");
+
+                    b.Property<string>("SUMMARY")
+                        .HasColumnType("text")
+                        .HasColumnName("summary");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<string>("TRIGGER_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_name");
+
+                    b.HasKey("SCHED_NAME", "ENTRY_ID")
+                        .HasName("pk_qrtz_execution_history");
+
+                    b.HasIndex("SCHED_NAME", "FIRED_TIME")
+                        .HasDatabaseName("idx_qrtz_eh_fired_time");
+
+                    b.HasIndex("SCHED_NAME", "FIRE_INSTANCE_ID")
+                        .HasDatabaseName("idx_qrtz_eh_fire_inst");
+
+                    b.HasIndex("SCHED_NAME", "INSTANCE_NAME")
+                        .HasDatabaseName("idx_qrtz_eh_inst");
+
+                    b.HasIndex("SCHED_NAME", "JOB_GROUP", "JOB_NAME", "FIRED_TIME")
+                        .HasDatabaseName("idx_qrtz_eh_job_time");
+
+                    b.HasIndex("SCHED_NAME", "TRIGGER_GROUP", "TRIGGER_NAME", "FIRED_TIME")
+                        .HasDatabaseName("idx_qrtz_eh_trig_time");
+
+                    b.ToTable("qrtz_execution_history", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_fired_triggers", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("ENTRY_ID")
+                        .HasColumnType("text")
+                        .HasColumnName("entry_id");
+
+                    b.Property<string>("EXECUTION_GROUP")
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("execution_group");
+
+                    b.Property<long>("FIRED_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("fired_time");
+
+                    b.Property<string>("INSTANCE_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("instance_name");
+
+                    b.Property<long?>("INTERRUPT_REQUESTED_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("interrupt_requested_time");
+
+                    b.Property<bool>("IS_NONCONCURRENT")
+                        .HasColumnType("bool")
+                        .HasColumnName("is_nonconcurrent");
+
+                    b.Property<string>("JOB_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("job_group");
+
+                    b.Property<string>("JOB_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("job_name");
+
+                    b.Property<long?>("OCCURRENCE_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("occurrence_time");
+
+                    b.Property<int>("PRIORITY")
+                        .HasColumnType("integer")
+                        .HasColumnName("priority");
+
+                    b.Property<int?>("PROGRESS")
+                        .HasColumnType("integer")
+                        .HasColumnName("progress");
+
+                    b.Property<string>("PROGRESS_MESSAGE")
+                        .HasColumnType("varchar(250)")
+                        .HasColumnName("progress_message");
+
+                    b.Property<bool?>("REQUESTS_RECOVERY")
+                        .HasColumnType("bool")
+                        .HasColumnName("requests_recovery");
+
+                    b.Property<int?>("RETRY_ATTEMPT")
+                        .HasColumnType("integer")
+                        .HasColumnName("retry_attempt");
+
+                    b.Property<long>("SCHED_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sched_time");
+
+                    b.Property<string>("STATE")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("state");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<string>("TRIGGER_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_name");
+
+                    b.HasKey("SCHED_NAME", "ENTRY_ID")
+                        .HasName("pk_qrtz_fired_triggers");
+
+                    b.HasIndex("SCHED_NAME", "INSTANCE_NAME", "REQUESTS_RECOVERY")
+                        .HasDatabaseName("idx_qrtz_ft_inst_job_req_rcvry");
+
+                    b.HasIndex("SCHED_NAME", "JOB_NAME", "JOB_GROUP")
+                        .HasDatabaseName("idx_qrtz_ft_j_g");
+
+                    b.HasIndex("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .HasDatabaseName("idx_qrtz_ft_t_g");
+
+                    b.ToTable("qrtz_fired_triggers", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_job_details", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("JOB_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("job_name");
+
+                    b.Property<string>("JOB_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("job_group");
+
+                    b.Property<string>("DESCRIPTION")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IS_DURABLE")
+                        .HasColumnType("bool")
+                        .HasColumnName("is_durable");
+
+                    b.Property<bool>("IS_NONCONCURRENT")
+                        .HasColumnType("bool")
+                        .HasColumnName("is_nonconcurrent");
+
+                    b.Property<bool>("IS_UPDATE_DATA")
+                        .HasColumnType("bool")
+                        .HasColumnName("is_update_data");
+
+                    b.Property<string>("JOB_CLASS_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("job_class_name");
+
+                    b.Property<byte[]>("JOB_DATA")
+                        .HasColumnType("bytea")
+                        .HasColumnName("job_data");
+
+                    b.Property<bool>("REQUESTS_RECOVERY")
+                        .HasColumnType("bool")
+                        .HasColumnName("requests_recovery");
+
+                    b.HasKey("SCHED_NAME", "JOB_NAME", "JOB_GROUP")
+                        .HasName("pk_qrtz_job_details");
+
+                    b.HasIndex("SCHED_NAME", "JOB_GROUP", "JOB_NAME")
+                        .HasDatabaseName("idx_qrtz_j_g_n");
+
+                    b.ToTable("qrtz_job_details", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_job_status", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("JOB_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("job_group");
+
+                    b.Property<string>("JOB_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("job_name");
+
+                    b.Property<int>("CONSECUTIVE_FAILURES")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<long>("FAILURE_COUNT")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("failure_count");
+
+                    b.Property<long>("FIRST_FIRED_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("first_fired_time");
+
+                    b.Property<string>("LAST_ENTRY_ID")
+                        .HasColumnType("text")
+                        .HasColumnName("last_entry_id");
+
+                    b.Property<string>("LAST_FAILURE_MESSAGE")
+                        .HasColumnType("text")
+                        .HasColumnName("last_failure_message");
+
+                    b.Property<long?>("LAST_FAILURE_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_failure_time");
+
+                    b.Property<long>("LAST_FIRED_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_fired_time");
+
+                    b.Property<string>("LAST_INSTANCE_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("last_instance_name");
+
+                    b.Property<int>("LAST_RESULT")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_result");
+
+                    b.Property<long>("LAST_RUN_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_run_time");
+
+                    b.Property<long?>("LAST_SUCCESS_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_success_time");
+
+                    b.Property<string>("LAST_SUMMARY")
+                        .HasColumnType("text")
+                        .HasColumnName("last_summary");
+
+                    b.Property<long>("RUN_COUNT")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("run_count");
+
+                    b.HasKey("SCHED_NAME", "JOB_GROUP", "JOB_NAME")
+                        .HasName("pk_qrtz_job_status");
+
+                    b.ToTable("qrtz_job_status", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_locks", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("LOCK_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("lock_name");
+
+                    b.HasKey("SCHED_NAME", "LOCK_NAME")
+                        .HasName("pk_qrtz_locks");
+
+                    b.ToTable("qrtz_locks", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_misfire_history", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("ENTRY_ID")
+                        .HasColumnType("text")
+                        .HasColumnName("entry_id");
+
+                    b.Property<string>("INSTANCE_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("instance_name");
+
+                    b.Property<string>("JOB_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("job_group");
+
+                    b.Property<string>("JOB_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("job_name");
+
+                    b.Property<long>("MISFIRE_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("misfire_time");
+
+                    b.Property<int?>("REASON")
+                        .HasColumnType("integer")
+                        .HasColumnName("reason");
+
+                    b.Property<long?>("SCHED_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sched_time");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<string>("TRIGGER_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_name");
+
+                    b.HasKey("SCHED_NAME", "ENTRY_ID")
+                        .HasName("pk_qrtz_misfire_history");
+
+                    b.HasIndex("SCHED_NAME", "INSTANCE_NAME")
+                        .HasDatabaseName("idx_qrtz_mh_inst");
+
+                    b.HasIndex("SCHED_NAME", "MISFIRE_TIME")
+                        .HasDatabaseName("idx_qrtz_mh_misfire_time");
+
+                    b.HasIndex("SCHED_NAME", "TRIGGER_GROUP", "TRIGGER_NAME", "MISFIRE_TIME")
+                        .HasDatabaseName("idx_qrtz_mh_trig_time");
+
+                    b.ToTable("qrtz_misfire_history", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_paused_job_grps", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("JOB_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("job_group");
+
+                    b.Property<long?>("PAUSED_AT")
+                        .HasColumnType("bigint")
+                        .HasColumnName("paused_at");
+
+                    b.Property<string>("PAUSED_BY")
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("paused_by");
+
+                    b.Property<string>("PAUSE_REASON")
+                        .HasColumnType("varchar(250)")
+                        .HasColumnName("pause_reason");
+
+                    b.HasKey("SCHED_NAME", "JOB_GROUP")
+                        .HasName("pk_qrtz_paused_job_grps");
+
+                    b.ToTable("qrtz_paused_job_grps", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_paused_trigger_grps", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<long?>("PAUSED_AT")
+                        .HasColumnType("bigint")
+                        .HasColumnName("paused_at");
+
+                    b.Property<string>("PAUSED_BY")
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("paused_by");
+
+                    b.Property<string>("PAUSE_REASON")
+                        .HasColumnType("varchar(250)")
+                        .HasColumnName("pause_reason");
+
+                    b.HasKey("SCHED_NAME", "TRIGGER_GROUP")
+                        .HasName("pk_qrtz_paused_trigger_grps");
+
+                    b.ToTable("qrtz_paused_trigger_grps", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_scheduler_state", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("INSTANCE_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("instance_name");
+
+                    b.Property<long>("CHECKIN_INTERVAL")
+                        .HasColumnType("bigint")
+                        .HasColumnName("checkin_interval");
+
+                    b.Property<long>("LAST_CHECKIN_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_checkin_time");
+
+                    b.Property<string>("QUARTZ_VERSION")
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("quartz_version");
+
+                    b.HasKey("SCHED_NAME", "INSTANCE_NAME")
+                        .HasName("pk_qrtz_scheduler_state");
+
+                    b.ToTable("qrtz_scheduler_state", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_simple_triggers", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("TRIGGER_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_name");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<long>("REPEAT_COUNT")
+                        .HasColumnType("bigint")
+                        .HasColumnName("repeat_count");
+
+                    b.Property<long>("REPEAT_INTERVAL")
+                        .HasColumnType("bigint")
+                        .HasColumnName("repeat_interval");
+
+                    b.Property<long>("TIMES_TRIGGERED")
+                        .HasColumnType("bigint")
+                        .HasColumnName("times_triggered");
+
+                    b.HasKey("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .HasName("pk_qrtz_simple_triggers");
+
+                    b.ToTable("qrtz_simple_triggers", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_simprop_triggers", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("TRIGGER_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_name");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<bool?>("BOOL_PROP_1")
+                        .HasColumnType("bool")
+                        .HasColumnName("bool_prop_1");
+
+                    b.Property<bool?>("BOOL_PROP_2")
+                        .HasColumnType("bool")
+                        .HasColumnName("bool_prop_2");
+
+                    b.Property<decimal?>("DEC_PROP_1")
+                        .HasColumnType("numeric")
+                        .HasColumnName("dec_prop_1");
+
+                    b.Property<decimal?>("DEC_PROP_2")
+                        .HasColumnType("numeric")
+                        .HasColumnName("dec_prop_2");
+
+                    b.Property<int?>("INT_PROP_1")
+                        .HasColumnType("integer")
+                        .HasColumnName("int_prop_1");
+
+                    b.Property<int?>("INT_PROP_2")
+                        .HasColumnType("integer")
+                        .HasColumnName("int_prop_2");
+
+                    b.Property<long?>("LONG_PROP_1")
+                        .HasColumnType("bigint")
+                        .HasColumnName("long_prop_1");
+
+                    b.Property<long?>("LONG_PROP_2")
+                        .HasColumnType("bigint")
+                        .HasColumnName("long_prop_2");
+
+                    b.Property<string>("STR_PROP_1")
+                        .HasColumnType("text")
+                        .HasColumnName("str_prop_1");
+
+                    b.Property<string>("STR_PROP_2")
+                        .HasColumnType("text")
+                        .HasColumnName("str_prop_2");
+
+                    b.Property<string>("STR_PROP_3")
+                        .HasColumnType("text")
+                        .HasColumnName("str_prop_3");
+
+                    b.Property<string>("TIME_ZONE_ID")
+                        .HasColumnType("text")
+                        .HasColumnName("time_zone_id");
+
+                    b.HasKey("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .HasName("pk_qrtz_simprop_triggers");
+
+                    b.ToTable("qrtz_simprop_triggers", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_trigger_status", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<string>("TRIGGER_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_name");
+
+                    b.Property<int>("CONSECUTIVE_FAILURES")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<long>("FAILURE_COUNT")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("failure_count");
+
+                    b.Property<long>("FIRST_FIRED_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("first_fired_time");
+
+                    b.Property<string>("LAST_ENTRY_ID")
+                        .HasColumnType("text")
+                        .HasColumnName("last_entry_id");
+
+                    b.Property<string>("LAST_FAILURE_MESSAGE")
+                        .HasColumnType("text")
+                        .HasColumnName("last_failure_message");
+
+                    b.Property<long?>("LAST_FAILURE_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_failure_time");
+
+                    b.Property<long>("LAST_FIRED_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_fired_time");
+
+                    b.Property<string>("LAST_INSTANCE_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("last_instance_name");
+
+                    b.Property<int>("LAST_RESULT")
+                        .HasColumnType("integer")
+                        .HasColumnName("last_result");
+
+                    b.Property<long>("LAST_RUN_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_run_time");
+
+                    b.Property<long?>("LAST_SUCCESS_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_success_time");
+
+                    b.Property<string>("LAST_SUMMARY")
+                        .HasColumnType("text")
+                        .HasColumnName("last_summary");
+
+                    b.Property<long>("RUN_COUNT")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("run_count");
+
+                    b.HasKey("SCHED_NAME", "TRIGGER_GROUP", "TRIGGER_NAME")
+                        .HasName("pk_qrtz_trigger_status");
+
+                    b.ToTable("qrtz_trigger_status", "quartz");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_triggers", b =>
+                {
+                    b.Property<string>("SCHED_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("sched_name");
+
+                    b.Property<string>("TRIGGER_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_name");
+
+                    b.Property<string>("TRIGGER_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_group");
+
+                    b.Property<string>("CALENDAR_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("calendar_name");
+
+                    b.Property<int?>("CONTINUATION_CONDITION")
+                        .HasColumnType("integer")
+                        .HasColumnName("continuation_condition");
+
+                    b.Property<string>("CONTINUES_TRIGGER_GROUP")
+                        .HasColumnType("text")
+                        .HasColumnName("continues_trigger_group");
+
+                    b.Property<string>("CONTINUES_TRIGGER_NAME")
+                        .HasColumnType("text")
+                        .HasColumnName("continues_trigger_name");
+
+                    b.Property<string>("DESCRIPTION")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<long?>("END_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("end_time");
+
+                    b.Property<string>("EXECUTION_GROUP")
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("execution_group");
+
+                    b.Property<bool?>("FIXED_DELAY")
+                        .HasColumnType("bool")
+                        .HasColumnName("fixed_delay");
+
+                    b.Property<byte[]>("JOB_DATA")
+                        .HasColumnType("bytea")
+                        .HasColumnName("job_data");
+
+                    b.Property<string>("JOB_GROUP")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("job_group");
+
+                    b.Property<string>("JOB_NAME")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("job_name");
+
+                    b.Property<short?>("MISFIRE_INSTR")
+                        .HasColumnType("smallint")
+                        .HasColumnName("misfire_instr");
+
+                    b.Property<long?>("MISFIRE_ORIG_FIRE_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("misfire_orig_fire_time");
+
+                    b.Property<long?>("MISFIRE_THRESHOLD")
+                        .HasColumnType("bigint")
+                        .HasColumnName("misfire_threshold");
+
+                    b.Property<long?>("NEXT_FIRE_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("next_fire_time");
+
+                    b.Property<int?>("OVERLAP_POLICY")
+                        .HasColumnType("integer")
+                        .HasColumnName("overlap_policy");
+
+                    b.Property<long?>("PAUSED_AT")
+                        .HasColumnType("bigint")
+                        .HasColumnName("paused_at");
+
+                    b.Property<string>("PAUSED_BY")
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("paused_by");
+
+                    b.Property<string>("PAUSE_REASON")
+                        .HasColumnType("varchar(250)")
+                        .HasColumnName("pause_reason");
+
+                    b.Property<string>("PREFERRED_NODE")
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("preferred_node");
+
+                    b.Property<bool>("PREFERRED_NODE_AUTO")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bool")
+                        .HasDefaultValue(false)
+                        .HasColumnName("preferred_node_auto");
+
+                    b.Property<long?>("PREV_FIRE_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("prev_fire_time");
+
+                    b.Property<int?>("PRIORITY")
+                        .HasColumnType("integer")
+                        .HasColumnName("priority");
+
+                    b.Property<int?>("RETRY_ATTEMPT")
+                        .HasColumnType("integer")
+                        .HasColumnName("retry_attempt");
+
+                    b.Property<string>("RETRY_POLICY")
+                        .HasColumnType("varchar(250)")
+                        .HasColumnName("retry_policy");
+
+                    b.Property<long>("START_TIME")
+                        .HasColumnType("bigint")
+                        .HasColumnName("start_time");
+
+                    b.Property<string>("TRIGGER_STATE")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_state");
+
+                    b.Property<string>("TRIGGER_TYPE")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("trigger_type");
+
+                    b.HasKey("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .HasName("pk_qrtz_triggers");
+
+                    b.HasIndex("SCHED_NAME", "CALENDAR_NAME")
+                        .HasDatabaseName("idx_qrtz_t_c");
+
+                    b.HasIndex("SCHED_NAME", "JOB_NAME", "JOB_GROUP")
+                        .HasDatabaseName("idx_qrtz_t_j");
+
+                    b.HasIndex("SCHED_NAME", "TRIGGER_GROUP", "TRIGGER_NAME")
+                        .HasDatabaseName("idx_qrtz_t_g_n");
+
+                    b.HasIndex("SCHED_NAME", "TRIGGER_STATE", "NEXT_FIRE_TIME", "PRIORITY", "MISFIRE_INSTR")
+                        .IsDescending(false, false, false, true, false)
+                        .HasDatabaseName("idx_qrtz_t_nft_st");
+
+                    b.ToTable("qrtz_triggers", "quartz");
+                });
+
             modelBuilder.Entity("MerienelBrief.Domain.Accounts.UserPreferences", b =>
                 {
                     b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
@@ -1522,6 +3146,55 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_reading_sessions_asp_net_users_user_id");
                 });
 
+            modelBuilder.Entity("MerienelBrief.Domain.Sources.ContentSource", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Catalog.Category", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultCategoryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_content_sources_categories_default_category_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Sources.SourceItem", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Sources.StoryCluster", null)
+                        .WithMany()
+                        .HasForeignKey("ClusterId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_source_items_story_clusters_cluster_id");
+
+                    b.HasOne("MerienelBrief.Domain.Sources.ContentSource", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_source_items_content_sources_source_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Sources.StoryCluster", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Catalog.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_story_clusters_categories_category_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Topics.TopicBacklogItem", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Catalog.Category", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_topic_backlog_categories_category_id");
+
+                    b.HasOne("MerienelBrief.Domain.Sources.SourceItem", null)
+                        .WithMany()
+                        .HasForeignKey("SourceItemId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_topic_backlog_source_items_source_item_id");
+                });
+
             modelBuilder.Entity("MerienelBrief.Infrastructure.Identity.RefreshToken", b =>
                 {
                     b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
@@ -1587,6 +3260,56 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_user_tokens_users_user_id");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_blob_triggers", b =>
+                {
+                    b.HasOne("Quartz.quartz.qrtz_triggers", null)
+                        .WithMany()
+                        .HasForeignKey("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_qrtz_blob_triggers_qrtz_triggers_sched_name_trigger_name_tr");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_cron_triggers", b =>
+                {
+                    b.HasOne("Quartz.quartz.qrtz_triggers", null)
+                        .WithMany()
+                        .HasForeignKey("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_qrtz_cron_triggers_qrtz_triggers_sched_name_trigger_name_tr");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_simple_triggers", b =>
+                {
+                    b.HasOne("Quartz.quartz.qrtz_triggers", null)
+                        .WithMany()
+                        .HasForeignKey("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_qrtz_simple_triggers_qrtz_triggers_sched_name_trigger_name_");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_simprop_triggers", b =>
+                {
+                    b.HasOne("Quartz.quartz.qrtz_triggers", null)
+                        .WithMany()
+                        .HasForeignKey("SCHED_NAME", "TRIGGER_NAME", "TRIGGER_GROUP")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_qrtz_simprop_triggers_qrtz_triggers_sched_name_trigger_name");
+                });
+
+            modelBuilder.Entity("Quartz.quartz.qrtz_triggers", b =>
+                {
+                    b.HasOne("Quartz.quartz.qrtz_job_details", null)
+                        .WithMany()
+                        .HasForeignKey("SCHED_NAME", "JOB_NAME", "JOB_GROUP")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("fk_qrtz_triggers_qrtz_job_details_sched_name_job_name_job_group");
                 });
 
             modelBuilder.Entity("MerienelBrief.Domain.Accounts.UserPreferences", b =>

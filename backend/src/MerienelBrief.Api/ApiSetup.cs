@@ -1,10 +1,10 @@
 using FluentValidation;
 using MerienelBrief.Api.Auth;
-using MerienelBrief.Api.Configuration;
 using MerienelBrief.Api.Validation;
 using MerienelBrief.Api.Infrastructure;
 using MerienelBrief.Application;
 using MerienelBrief.Infrastructure;
+using MerienelBrief.Infrastructure.Scheduling;
 using MerienelBrief.Infrastructure.Identity;
 using MerienelBrief.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -22,12 +22,6 @@ internal static class ApiSetup
             .ReadFrom.Services(services)
             .Enrich.FromLogContext());
 
-        builder.Services.AddOptions<EditorialOptions>()
-            .Bind(builder.Configuration.GetSection(EditorialOptions.SectionName))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-        builder.Services.AddSingleton<IValidateOptions<EditorialOptions>, EditorialOptionsValidator>();
-
         builder.Services.AddProblemDetails(options =>
             options.CustomizeProblemDetails = ctx =>
                 ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier);
@@ -42,6 +36,9 @@ internal static class ApiSetup
 
         builder.Services.AddApplication();
         builder.Services.AddInfrastructure(builder.Configuration);
+
+        // La API solo encola disparos manuales en el JobStore compartido: su planificador nunca arranca.
+        builder.Services.AddMerienelScheduler(builder.Configuration, runJobs: false);
         builder.Services.AddAccounts(builder.Configuration);
         builder.Services.AddMerienelAuth(builder.Configuration);
 
@@ -54,9 +51,12 @@ internal static class ApiSetup
     public static WebApplication UseMerienelApi(this WebApplication app)
     {
         app.UseForwardedHeaders();
+
+        // Antes del manejador de excepciones: así registra el código que recibe el cliente (404, 422…)
+        // y no un 500 por cada excepción de dominio que el manejador traduce.
+        app.UseSerilogRequestLogging();
         app.UseExceptionHandler();
         app.UseStatusCodePages();
-        app.UseSerilogRequestLogging();
 
         app.UseAuthentication();
         app.UseRateLimiter();

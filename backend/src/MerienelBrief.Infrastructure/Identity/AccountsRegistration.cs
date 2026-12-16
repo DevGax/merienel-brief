@@ -61,6 +61,7 @@ public static class AccountsRegistration
         services.AddScoped<IEmailSender, SmtpEmailSender>();
         services.AddHostedService<EmailDispatcher>();
 
+        services.AddScoped<RoleAdministration>();
         return services;
     }
 }

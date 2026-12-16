@@ -1,4 +1,4 @@
-using MerienelBrief.Api.Configuration;
+using MerienelBrief.Application.Common;
 
 namespace MerienelBrief.Api.IntegrationTests;
 

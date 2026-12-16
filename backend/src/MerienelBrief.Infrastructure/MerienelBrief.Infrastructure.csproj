@@ -11,6 +11,13 @@
     <PackageReference Include="MailKit" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Quartz" />
+    <PackageReference Include="Quartz.EntityFrameworkCore" />
+    <PackageReference Include="System.ServiceModel.Syndication" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Lectores de feeds y conector HTTP, probados con respuestas simuladas. -->
+    <InternalsVisibleTo Include="MerienelBrief.Api.IntegrationTests" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Identity\common-passwords.txt" LogicalName="MerienelBrief.common-passwords.txt" />

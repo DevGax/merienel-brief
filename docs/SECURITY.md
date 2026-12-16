@@ -34,7 +34,9 @@
 - **Rate limiting:** ASP.NET Core RateLimiter por IP (ventana fija de 1 min): `auth-strict` 10/min (registro, verificación, reenvío, login, olvido, restablecimiento, cambio de contraseña) y `auth-session` 60/min (refresh, logout); configurables en `RateLimiting:*`. Respuesta 429 ProblemDetails con `Retry-After`. La IP real llega de Caddy por `X-Forwarded-For`, en el que solo se confía desde la red interna del stack (`Network:TrustedProxies`). Desde M4, `reading` limita las sesiones de lectura (abrir, latir, pausar) a 60/min **por usuario** (claim `sub`; `RateLimiting:ReadingPermitsPerMinute`). Pendiente: límites por email y los de búsqueda y admin en sus hitos.
 - **Validación de entrada:** FluentValidation en todos los DTOs (filtro global que responde 400 `application/problem+json` con errores por campo); límites de tamaño de cuerpo; paginación acotada.
 - **SQL:** solo EF Core / consultas parametrizadas.
-- **SSRF:** las URLs de fuentes solo las da de alta un Admin; el cliente HTTP del Worker bloquea IPs privadas/loopback/metadata, solo `https`, tamaño y tiempo máximos.
+- **SSRF:** las URLs de fuentes solo las da de alta un Admin y deben ser `https` sin credenciales. El cliente HTTP del Worker (`SourceHttpHandler`, M5) resuelve el host en cada conexión, también tras una redirección, y solo se conecta a unicast global. Así bloquea loopback, redes privadas, enlace local (`169.254.169.254`, metadatos de nube), CGNAT, ULA y prefijos IPv6 que encapsulan IPv4, y también el *DNS rebinding*. Va sin proxy, con 5 redirecciones como máximo, 30 s y 5 MB.
+- **Consulta SPARQL (Wikidata):** la consulta la genera el código; de la fuente solo entra el idioma, validado contra `^[a-z]{2,3}$`, y la fecha como enteros. El endpoint no puede llevar consulta propia (lo impide el dominio). La respuesta JSON se lee con profundidad máxima 32 y solo se aceptan entidades `http://www.wikidata.org/entity/Q…` y artículos https.
+- **XML de terceros (XXE):** los feeds se leen con DTD ignorada, sin resolvedor de entidades externas y con límite de expansión; un XML malformado o no soportado cuenta como fallo de la fuente.
 - **Inyección de prompts:** contenido de feeds tratado como datos (ver `AI_INTEGRATION.md` §5); la salida de IA nunca se ejecuta ni se interpreta como HTML sin sanitizar; los artículos no se publican sin pasar puertas de calidad.
 - **Errores:** `ProblemDetails` sin trazas en producción; detalle solo en logs.
 
@@ -43,12 +45,12 @@
 - Nunca en el repo. `.env.example` con nombres y sin valores; `.gitignore` cubre `.env`, `appsettings.*.local.json`, `*.pfx`.
 - Desarrollo: `dotnet user-secrets` y `.env` local. Producción: variables de entorno / Docker secrets en el servidor, con permisos restringidos.
 - Escaneo de secretos (gitleaks) en CI antes de cada merge, sobre todo el historial. Los falsos positivos ya publicados se ignoran uno a uno por huella en `.gitleaksignore` (commit, archivo, regla y línea), con su justificación; nunca se desactiva una regla ni se excluye un archivo. En código nuevo, los datos de prueba con forma de secreto (p. ej. JWT) se generan en tiempo de ejecución, no como literales.
-- Clave de firma JWT, clave de API de Anthropic, contraseña de BD y SMTP: rotables sin cambiar código. En el stack: `JWT_SIGNING_KEY`, `SMTP_*` y `POSTGRES_PASSWORD` en `deploy/.env` (no versionado); el CI genera valores de un solo uso.
+- Clave de firma JWT, clave de API de Anthropic, contraseña de BD y SMTP: rotables sin cambiar código. En el stack: `JWT_SIGNING_KEY`, `SMTP_*` y `POSTGRES_PASSWORD` en `deploy/.env` (no versionado; `INGESTION_CONTACT_URL` va ahí también, aunque no es secreta); el CI genera valores de un solo uso.
 
 ## 5. Datos personales (RGPD)
 
 - Datos mínimos: email, nombre visible opcional, zona horaria, preferencias, actividad de lectura.
-- Exportación (`/me/export`, JSON descargable sin hashes ni tokens) y borrado de cuenta (`DELETE /me`, exige la contraseña) con borrado físico en cascada (sesiones, preferencias). *(Implementado en M3.)* La anonimización del actor en `audit_logs` llega con esa tabla (M7).
+- Exportación (`/me/export`, JSON descargable sin hashes ni tokens) y borrado de cuenta (`DELETE /me`, exige la contraseña) con borrado físico en cascada (sesiones, preferencias). *(Implementado en M3.)* `audit_logs` existe desde M5; la anonimización del actor al borrar una cuenta queda pendiente y exigirá una función `SECURITY DEFINER` que el trigger append-only permita (ADR-025).
 - Retención: sesiones de lectura 90 días; `daily_usage` 13 meses (agregado); logs 30 días.
 - Sin analítica de terceros ni píxeles; fuentes tipográficas autoalojadas (sin peticiones a Google Fonts).
 - Política de privacidad y términos redactados a partir del comportamiento real; **revisión legal recomendada** antes de producción.
@@ -56,7 +58,9 @@
 ## 6. Administración y auditoría
 
 - Toda acción admin (cambios de estado de artículos, publicación manual, configuración, fuentes, roles, disparo de jobs) genera `audit_logs` con before/after.
-- `audit_logs` es append-only: el usuario de BD de la aplicación no tiene `UPDATE/DELETE` sobre esa tabla.
+- `audit_logs` es append-only: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE` incluso al propietario de la tabla (M5, ADR-025). Separar el rol de migración del de ejecución queda para M9.
+- Auditado desde M5: alta, licencia, habilitar y deshabilitar fuentes; deshabilitado automático por fallos (actor `System`); disparo manual de jobs; concesión de rol por consola (`--grant-role`, actor `Cli`). Cada fila lleva actor, rol, IP y `correlation_id`.
+- Rutas de administración con `Cache-Control: no-store` y límite por usuario (`RateLimiting:AdminPermitsPerMinute`).
 - Cambios de umbrales/configuración validados por rango y versionados.
 
 ## 7. Límite de lectura: modelo de amenazas

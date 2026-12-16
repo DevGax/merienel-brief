@@ -69,6 +69,8 @@ Una `DailyEdition` publicada por fecha editorial; todos los usuarios ven la mism
 
 Decisión del propietario (2026-12-15): la edición se centra en **piezas de interés con selección variada**, no en actualidad inmediata. Ejemplos: un invento de hace 20 años, algo interesante que ocurrió en un país hace un año, efemérides, descubrimientos, curiosidades. El detalle (reglas de variedad, papel de la categoría "Actualidad", composición) se discutirá antes del hito M5; la composición de §7 queda pendiente de esa revisión.
 
+Decisión del propietario (2026-12-16): la fuente de verdad de una pieza **no tiene que ser una novedad**; vale un hecho del pasado si enriquece al lector. Por eso las efemérides de Wikidata (hechos y nacimientos de cada día, CC0) son fuente de nivel A desde M5 (ADR-027). Propuesta de mezcla diaria para cerrar en M6: 1–2 piezas de actualidad, 1 efeméride y 1–2 de fondo atemporal sacadas de `topic_backlog`.
+
 ## 7. Composición de una edición (propuesta, a revisar antes de M5)
 
 - 6–8 piezas, ~10–12 min de lectura total estimada (para que el usuario elija, no para que lo lea todo).

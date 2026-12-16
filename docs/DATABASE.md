@@ -24,7 +24,8 @@ users ─┬─< user_roles >─ roles
        ├─< saved_articles   >── articles
        └─< user_question_answers >── article_questions >── articles
 
-content_sources ─< source_items ─< story_cluster_items >─ story_clusters
+content_sources ─< source_items >─ story_clusters        (cluster_id en source_items, ADR-025)
+content_sources ─< source_items ─< topic_backlog          (efemérides)
 articles ─< article_sources >─ source_items
 articles ─< article_claims ─< claim_evidence >─ source_items
 articles ─< article_sections, article_questions, editorial_reviews, quality_evaluations
@@ -32,8 +33,8 @@ categories ─< articles
 daily_editions ─< daily_edition_articles >─ articles
 
 content_generation_runs ─< ai_usage_records
-scheduled_job_executions
-audit_logs
+audit_logs                                               (append-only por trigger)
+quartz.qrtz_*                                            (JobStore de Quartz en clúster)
 editorial_settings (clave/valor versionado)
 ```
 
@@ -64,12 +65,11 @@ Migración de M3: `AccountsAndSessions` (solo añade estas tablas y las dos colu
 | Tabla | Columnas clave | Restricciones / índices |
 |---|---|---|
 | `categories` | `id`, `slug`, `name`, `description`, `sort_order`, `is_enabled`, `accent_token`, `deleted_at` | UNIQUE(`slug`); índice (`is_enabled`, `sort_order`) |
-| `content_sources` | `id`, `name`, `kind` (`Rss/Api/Manual`), `endpoint_url`, `homepage_url`, `language`, `country`, `license_type` (`CcBy40/PublicDomain/OpenGovernment/Contracted/MetadataOnly/Unverified`), `license_url`, `license_verified_at`, `license_verified_by`, `usage_mode` (`FullTextAllowed/SummaryOnly/MetadataOnly`), `reliability_tier` (1–3), `default_category_id`, `fetch_interval_minutes`, `is_enabled`, `last_fetched_at`, `etag`, `last_modified`, `consecutive_failures`, `deleted_at` | UNIQUE(`endpoint_url`); CHECK: `is_enabled ⇒ license_type <> 'Unverified'` |
-| `source_items` | `id`, `source_id` FK, `external_id`, `canonical_url`, `title`, `excerpt`, `author`, `published_at`, `fetched_at`, `language`, `content_hash` (normalizado), `raw_payload jsonb`, `status` (`New/Clustered/Used/Discarded`), `discard_reason` | UNIQUE(`source_id`, `external_id`); UNIQUE(`canonical_url`); índice (`status`, `published_at`); índice (`content_hash`) |
-| `story_clusters` | `id`, `topic_label`, `first_seen_at`, `last_seen_at`, `category_id`, `relevance_score`, `status` | agrupa source_items de una misma noticia |
-| `story_cluster_items` | (`cluster_id`, `source_item_id`) PK | |
+| `content_sources` | `id`, `name`, `connector` (`Feed/WikimediaOnThisDay/WikidataOnThisDay`), `endpoint_url` (https; `{MM}`/`{DD}` en las efemérides de Wikimedia; endpoint SPARQL sin consulta en Wikidata), `homepage_url`, `language`, `license_type` (`Unverified/CcBy40/CcBySa40/Cc0/PublicDomain/OpenGovernment/Contracted/MetadataOnly`), `license_url`, `license_note`, `license_verified_at`, `license_verified_by`, `usage_mode` (`FullTextAllowed/SummaryOnly/MetadataOnly`), `reliability_tier` (1–3), `default_category_id`, `fetch_interval_minutes` (15–1440), `is_enabled`, `disabled_reason`, `last_fetched_at`, `last_succeeded_at`, `next_fetch_at`, `e_tag`, `last_modified`, `consecutive_failures`, `last_error`, auditoría, `xmin` | UNIQUE(`endpoint_url`); CHECK `ck_content_sources_enabled_requires_license`: `NOT is_enabled OR (license_type <> 'Unverified' AND license_verified_at IS NOT NULL)` |
+| `source_items` | `id`, `source_id` FK (Restrict), `external_id`, `canonical_url`, `title`, `excerpt` (texto plano, nulo si `MetadataOnly`), `author`, `published_at`, `fetched_at`, `language`, `content_hash` (SHA-256 del texto normalizado), `metadata jsonb` (solo datos, p. ej. páginas de referencia de una efeméride), `status` (`New/Clustered/Used/Discarded`), `discard_reason`, `cluster_id` FK (SetNull) | UNIQUE(`source_id`, `external_id`); índice **no único** (`canonical_url`) (ADR-025); índices (`status`, `published_at`), (`content_hash`), (`fetched_at`) |
+| `story_clusters` | `id`, `topic_label`, `category_id`, `first_seen_at`, `last_seen_at`, `item_count`, `status` (`Open/Closed`) | Agrupa items de una misma historia; se cierra tras 72 h sin items nuevos |
 
-`raw_payload` guarda solo lo que la licencia permite (`usage_mode`). Política de retención: `source_items` no usados se purgan a los 30 días (job de limpieza).
+Un item pertenece como mucho a un cluster, así que la relación es la columna `source_items.cluster_id` y no una tabla intermedia (ADR-025). La deduplicación por URL de los feeds se hace en la aplicación: dos efemérides distintas pueden citar la misma página de Wikipedia. Política de retención: `source_items` que no estén `Used` se purgan a los 30 días, y los clusters cerrados que se quedan vacíos también (`CleanupJob`).
 
 ### Artículos
 
@@ -81,7 +81,7 @@ Migración de M3: `AccountsAndSessions` (solo añade estas tablas y las dos colu
 | `article_claims` | `id`, `article_id`, `position`, `claim_text`, `importance` (`Key/Supporting`), `support_status` (`Supported/Partial/Unsupported/Contradicted`) | |
 | `claim_evidence` | (`claim_id`, `source_item_id`) PK, `quote_snippet` (≤ 300 car., solo si licencia lo permite), `locator` | Trazabilidad afirmación→fuente |
 | `article_questions` | `id`, `article_id`, `position`, `prompt`, `options text[]` (2–5), `correct_option`, `explanation` | CHECK `correct_option < cardinality(options)` |
-| `topic_backlog` | `id`, `title`, `angle`, `category_id`, `origin` (`AiProposal/Editor/Ephemeris/NewsContext`), `status` (`Proposed/Accepted/InProgress/Used/Discarded`), `topic_fingerprint`, `last_used_at`, `reference_urls jsonb` | índice (`status`, `category_id`); índice GIN trigram sobre `title` (`pg_trgm`) para anti-repetición |
+| `topic_backlog` | `id`, `origin` (`AiProposal/Editor/Ephemeris/NewsContext`), `status` (`Proposed/Accepted/InProgress/Used/Discarded`), `title`, `summary`, `category_id`, `anniversary_month`, `anniversary_day`, `event_year`, `topic_fingerprint`, `reference_urls text[]` (1–10, https), `source_item_id` FK (SetNull), `last_used_at`, auditoría, `xmin` | UNIQUE(`topic_fingerprint`); CHECK de fecha y `cardinality(reference_urls) >= 1`; índice GIN `gin_trgm_ops` sobre `title` (`pg_trgm`) para anti-repetición |
 | `media_assets` | `id`, `storage_path`, `mime`, `width`, `height`, `alt_text`, `credit`, `license_type`, `license_url`, `source_url` | Imágenes solo con licencia registrada |
 
 ### Revisión y calidad
@@ -114,19 +114,19 @@ Migración de M3: `AccountsAndSessions` (solo añade estas tablas y las dos colu
 
 | Tabla | Columnas clave |
 |---|---|
-| `content_generation_runs` | `id`, `kind` (`Ingest/Cluster/Generate/Evaluate/PrepareEdition/Publish/Archive/Cleanup`), `trigger` (`Schedule/Manual/Retry`), `triggered_by`, `idempotency_key`, `status` (`Running/Succeeded/PartiallySucceeded/Failed/Skipped`), `started_at`, `finished_at`, `items_in`, `items_out`, `error_summary`, `details jsonb` — UNIQUE(`kind`, `idempotency_key`) |
+| `content_generation_runs` | `id`, `kind` (`Ingest/Cluster/Generate/Evaluate/PrepareEdition/Publish/Archive/Cleanup`), `trigger` (`Schedule/Manual/Retry`), `triggered_by`, `idempotency_key`, `status` (`Running/Succeeded/PartiallySucceeded/Failed/Skipped`), `started_at`, `finished_at`, `items_in`, `items_out`, `error_summary` (≤ 2000 car.), `details jsonb` — UNIQUE(`kind`, `idempotency_key`). Es el registro de ejecución y a la vez el cerrojo de idempotencia: un job solo trabaja si su `INSERT … ON CONFLICT DO NOTHING` inserta la fila (ADR-025). Claves: `schedule:{trigger}:{disparo UTC}` y `manual:{Idempotency-Key}`. Una fila `Running` de más de 120 min se marca `Failed` («Abandonada») antes de cada arranque |
 | `ai_usage_records` | `id`, `run_id`, `article_id`, `provider`, `model`, `operation`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `estimated_cost_usd numeric(12,6)`, `latency_ms`, `status`, `error_code`, `stop_reason`, `created_at` — índice (`created_at`) para presupuesto diario/mensual |
-| `scheduled_job_executions` | `id`, `job_key`, `fire_instance_id`, `scheduled_fire_at`, `started_at`, `finished_at`, `status`, `attempt`, `error`, `run_id` — UNIQUE(`fire_instance_id`) |
 | `editorial_settings` | `key` PK, `value jsonb`, `version`, `updated_at`, `updated_by` — umbrales, composición de edición, presupuestos IA; cada cambio genera `audit_logs` |
-| `audit_logs` | `id` (bigint identity), `occurred_at`, `actor_id` (nullable tras anonimizar), `actor_role`, `action`, `entity_type`, `entity_id`, `before jsonb`, `after jsonb`, `ip`, `correlation_id` — **append-only** (sin UPDATE/DELETE por permisos de rol de BD) |
+| `audit_logs` | `id` (bigint identity), `occurred_at`, `actor_id` (nullable tras anonimizar), `actor_role`, `action`, `entity_type`, `entity_id`, `before jsonb`, `after jsonb`, `ip`, `correlation_id` — **append-only**: el trigger `audit_logs_append_only` rechaza `UPDATE`, `DELETE` y `TRUNCATE` con `insufficient_privilege` (ADR-025). Actor `System` para acciones de los jobs y `Cli` para comandos de consola |
 
 ## Cambios respecto a la lista del brief
 
-- **Añadidas:** `refresh_tokens`, `story_clusters`/`story_cluster_items` (dedupe y contraste), `article_sections`, `article_claims`/`claim_evidence` (trazabilidad por afirmación), `quality_evaluations` (separada de la revisión humana), `media_assets` (licencias de imágenes), `ai_usage_records` (coste por llamada), `editorial_settings`.
+- **Añadidas:** `refresh_tokens`, `story_clusters` (dedupe y contraste), `article_sections`, `article_claims`/`claim_evidence` (trazabilidad por afirmación), `quality_evaluations` (separada de la revisión humana), `media_assets` (licencias de imágenes), `ai_usage_records` (coste por llamada), `editorial_settings`.
+- **Descartadas en M5 (ADR-025):** `story_cluster_items` (basta `source_items.cluster_id`) y `scheduled_job_executions` (la idempotencia y el historial viven en `content_generation_runs`; Quartz ya registra los disparos en curso en `quartz.qrtz_fired_triggers`).
 - **Users/Roles** se implementan con ASP.NET Core Identity en lugar de tablas propias (hash de contraseñas, bloqueo y tokens ya resueltos y auditados).
 
 ## Migraciones
 
 - EF Core migrations en `MerienelBrief.Infrastructure`, aplicadas por un **contenedor/comando de migración explícito** (`dotnet MerienelBrief.Api.dll --migrate` o bundle de migraciones), nunca automáticamente al arrancar la API en producción.
-- Esquema `quartz`: script SQL oficial de Quartz.NET para PostgreSQL versionado como migración.
-- Datos semilla: roles y 12 categorías (migración de datos). Sin contenido inventado en producción; los artículos de ejemplo de la landing se marcan `is_sample`.
+- Esquema `quartz`: las tablas de Quartz.NET se generan con `Quartz.EntityFrameworkCore` (`AddQuartzTables`) en la migración `IngestionAndScheduling`. Se comprobó que columnas e índices (16) coinciden con el `tables_postgres.sql` oficial. Los schedulers arrancan con `SchemaProvisioning.Validate`: comprueban el esquema y no lo crean.
+- Datos semilla: roles, 12 categorías y las fuentes iniciales de `SourceSeed` (migraciones `IngestionAndScheduling` y `WikidataEphemerides`; ver `CONTENT_PIPELINE.md` §2.2). Extensión `pg_trgm`. Sin contenido inventado en producción; los artículos de ejemplo de la landing se marcan `is_sample`.

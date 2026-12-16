@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 
-namespace MerienelBrief.Api.Configuration;
+namespace MerienelBrief.Application.Common;
 
 public sealed class EditorialOptions
 {
@@ -12,10 +12,18 @@ public sealed class EditorialOptions
     public string TimeZone { get; set; } = "Europe/Madrid";
 }
 
-internal sealed class EditorialOptionsValidator : IValidateOptions<EditorialOptions>
+public sealed class EditorialOptionsValidator : IValidateOptions<EditorialOptions>
 {
     public ValidateOptionsResult Validate(string? name, EditorialOptions options) =>
         TimeZoneInfo.TryFindSystemTimeZoneById(options.TimeZone, out _)
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail($"Editorial:TimeZone '{options.TimeZone}' no es una zona horaria IANA conocida.");
+}
+
+/// <summary>Fecha editorial (la de la edición) en la zona horaria configurada.</summary>
+public interface IEditorialCalendar
+{
+    TimeZoneInfo TimeZone { get; }
+
+    DateOnly Today();
 }
