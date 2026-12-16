@@ -62,6 +62,64 @@ public sealed class TopicBacklogItem : AuditableEntity
 
     public DateTimeOffset? LastUsedAt { get; private set; }
 
+    /// <summary>Interés para un público general (0–1) según el triaje.</summary>
+    public double? Relevance { get; private set; }
+
+    public bool Sensitive { get; private set; }
+
+    public string TriageReason { get; private set; } = string.Empty;
+
+    public string TriagePromptVersion { get; private set; } = string.Empty;
+
+    /// <summary>Si es una efeméride: próxima fecha en que se cumple, con el año del aniversario.</summary>
+    public DateOnly? NextAnniversary(DateOnly from)
+    {
+        if (AnniversaryMonth is not { } month || AnniversaryDay is not { } day)
+        {
+            return null;
+        }
+
+        for (var year = from.Year; year <= from.Year + 4; year++)
+        {
+            if (day <= DateTime.DaysInMonth(year, month) && new DateOnly(year, month, day) is var date && date >= from)
+            {
+                return date;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Solo los temas propuestos se evalúan; el resultado los acepta o los descarta.</summary>
+    public void RecordTriage(TriageVerdict verdict)
+    {
+        ArgumentNullException.ThrowIfNull(verdict);
+        if (Status != TopicStatus.Proposed)
+        {
+            throw new DomainException("topic-not-proposed", "Solo se evalúa un tema propuesto.");
+        }
+
+        Relevance = Sources.Triage.Clamp(verdict.Relevance);
+        Sensitive = verdict.Sensitive;
+        CategoryId = verdict.CategoryId ?? CategoryId;
+        TriageReason = Sources.Triage.Reason(verdict.Reason);
+        TriagePromptVersion = verdict.PromptVersion;
+        Status = verdict.Suitable ? TopicStatus.Accepted : TopicStatus.Discarded;
+    }
+
+    public void MarkUsed(DateTimeOffset now)
+    {
+        Status = TopicStatus.Used;
+        LastUsedAt = now;
+    }
+
+    /// <summary>No se pudo redactar (rechazo del modelo o salida no válida): no se vuelve a intentar solo.</summary>
+    public void Discard(string reason)
+    {
+        Status = TopicStatus.Discarded;
+        TriageReason = Sources.Triage.Reason(reason);
+    }
+
     public static TopicBacklogItem ProposeEphemeris(
         Guid id,
         string title,

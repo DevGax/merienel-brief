@@ -3,8 +3,8 @@ using MerienelBrief.Domain.Common;
 namespace MerienelBrief.Domain.Articles;
 
 /// <summary>
-/// Fuente citada por un artículo (bloque «Fuentes»). En M5 se enlazará con el elemento de fuente ingerido
-/// (<c>source_items</c>); hasta entonces se guarda la cita completa.
+/// Fuente citada por un artículo (bloque «Fuentes»). Se guarda la cita completa y, en las piezas
+/// generadas, el enlace a la entrada ingerida (<c>source_items</c>) de la que sale.
 /// </summary>
 public sealed class ArticleSource
 {
@@ -12,8 +12,9 @@ public sealed class ArticleSource
     public const int TitleMaxLength = 300;
     public const int UrlMaxLength = 2048;
 
-    private ArticleSource(Guid id, int position, SourceRole role, string publisher, string citedTitle, string citedUrl, DateTimeOffset accessedAt)
+    private ArticleSource(Guid id, int position, SourceRole role, string publisher, string citedTitle, string citedUrl, DateTimeOffset accessedAt, Guid? sourceItemId)
     {
+        SourceItemId = sourceItemId;
         Id = id;
         Position = position;
         Role = role;
@@ -39,7 +40,10 @@ public sealed class ArticleSource
 
     public DateTimeOffset AccessedAt { get; private set; }
 
-    internal static ArticleSource Create(Guid id, int position, SourceRole role, string publisher, string citedTitle, string citedUrl, DateTimeOffset accessedAt)
+    /// <summary>Entrada ingerida; nula en fuentes citadas a mano o si la entrada ya se purgó.</summary>
+    public Guid? SourceItemId { get; private set; }
+
+    internal static ArticleSource Create(Guid id, int position, SourceRole role, string publisher, string citedTitle, string citedUrl, DateTimeOffset accessedAt, Guid? sourceItemId = null)
     {
         if (!Uri.TryCreate(citedUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || citedUrl.Length > UrlMaxLength)
         {
@@ -53,6 +57,7 @@ public sealed class ArticleSource
             Text.Require(publisher, PublisherMaxLength, "source_publisher"),
             Text.Require(citedTitle, TitleMaxLength, "source_title"),
             uri.AbsoluteUri,
-            accessedAt);
+            accessedAt,
+            sourceItemId);
     }
 }

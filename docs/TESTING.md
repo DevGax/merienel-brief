@@ -1,6 +1,6 @@
 # Estrategia de pruebas
 
-> Estado: **propuesta**. Ninguna prueba existe aún. Regla: ninguna funcionalidad se da por terminada solo porque compila; no se deshabilitan pruebas para que pasen.
+> Estado: **en uso desde M1**; esta página describe lo implementado hasta M6. Regla: ninguna funcionalidad se da por terminada solo porque compila; no se deshabilitan pruebas para que pasen.
 
 ## 1. Pirámide
 
@@ -12,7 +12,7 @@
 | Quartz / pipeline | Worker con Quartz en JobStore PostgreSQL (Testcontainers) y `FakeAIProvider` + fuentes falsas (feeds locales) | Idempotencia de jobs, doble disparo, clúster con 2 schedulers, publicación única, fallback de edición, presupuesto IA |
 | Unitarias frontend | Vitest 5 (runner por defecto del CLI de Angular 22, builder `@angular/build:unit-test`, confirmado en M1) + Angular Testing utilities | Servicios, signals, guards, interceptors, servicio de temporizador/actividad (con fake timers y eventos de visibilidad simulados), componentes |
 | E2E | **Playwright** (multi-navegador, múltiples contextos = "dispositivos", control de reloj `page.clock`, `@axe-core/playwright` para accesibilidad) | Flujos completos contra el stack en Docker |
-| IA real | Suite `LiveAI` manual | Calidad de prompts; coste aprobado antes |
+| IA real | `LiveAiEvalTests` (manual, `MERIENEL_LIVE_AI=1`) | Calidad de prompts sobre el conjunto de evaluación; coste aprobado antes |
 
 **Por qué Playwright:** soporta varios contextos aislados (simula dispositivos), emulación de visibilidad/foco, control de tiempo, viewports y axe para accesibilidad en una sola herramienta.
 
@@ -40,6 +40,47 @@ En `Api.IntegrationTests/Pipeline`, contra PostgreSQL real, con un conector fals
 - **Conector** (`SourceConnectorTests`): RSS, Atom, XXE, peticiones condicionales, errores HTTP, tamaño máximo, JSON de efemérides de Wikimedia, consulta y resultados de Wikidata (fecha pedida, calendario gregoriano, años antes de Cristo, duplicados, entidades y enlaces no válidos, idioma que intente alterar la consulta), y la defensa SSRF por dirección y con el manejador real.
 - **En vivo** (`LiveSourcesTests`): las fuentes del seed y la candidata OWID con el conector real. Solo con `MERIENEL_LIVE_SOURCES=1`; en CI se omiten. Wikidata responde 403 a un User-Agent sin contacto real, así que su caso además necesita `MERIENEL_LIVE_CONTACT_URL` (https) y se omite sin ella.
 
+## 2 ter. Pruebas del pipeline de IA (M6)
+
+Ninguna prueba de CI llama a la API de Anthropic. `FakeAIProvider` (en `Api.IntegrationTests/Infrastructure`) responde de forma determinista según la operación:
+- usa los ids reales de candidatos y documentos que recibe;
+- admite respuestas y fallos programados (`RespondNext`, `FailNext`);
+- registra cada llamada.
+
+Va **detrás del decorador de presupuesto y del registro de uso reales**, así que las pruebas ejercitan también el control de gasto.
+
+- **Pipeline completo** (`Pipeline/AiPipelineTests`, PostgreSQL real), triaje → generación → evaluación:
+  - trazabilidad afirmación → pasaje → entrada → fuente;
+  - documentos solo de fuentes con licencia;
+  - aprobación automática solo con la opción activa y nunca de `News`;
+  - **un artículo con una afirmación clave sin respaldo no llega a `Approved` ni con la aprobación automática activa**, tanto si la verificación la niega como si falla;
+  - reintento ante salida inválida y descarte tras el segundo fallo o un rechazo;
+  - paro limpio por cuota, por presupuesto diario y por tope de llamadas, con el candidato intacto;
+  - relevancia mínima, temas sensibles, límite diario de artículos e IA desactivada.
+- **Componentes** (`AI/AiComponentTests`):
+  - lectura de veredictos y citas, incluso partidos entre bloques;
+  - reglas de salida;
+  - esquemas estrictos (`additionalProperties: false` y todos los campos obligatorios en cada objeto);
+  - prompts incrustados y versionados;
+  - validador de opciones;
+  - cálculo del coste.
+- **Límite de la IA** (`AI/AiBoundaryTests`): la API no puede resolver un proveedor de IA, y la composición del Worker (la misma que `Program.cs`) se construye con validación de DI, con la IA desactivada y con Anthropic.
+- **Dominio** (`Domain.Tests/Quality`, `Articles/ArticleClaimTests`):
+  - puertas y pesos de `QualityScoring`;
+  - Fernández-Huerta y sílabas;
+  - solapamiento literal;
+  - estados de afirmación y evidencia;
+  - triaje de historias y temas;
+  - próximo aniversario (29 de febrero).
+- **Mutaciones comprobadas en M6:**
+  - Quitar la puerta `unbacked-key-claims` de `ArticleWorkflow` hace fallar su prueba de dominio.
+  - Quitarla también de `QualityScoring` hace fallar las dos pruebas de integración «Even_with_auto_approval».
+  - El código se restauró después.
+- **Con la API real** (`AI/LiveAiEvalTests`):
+  - Corre hechos → redacción → verificación sobre `AI/EvalSet/cases.json`.
+  - Comprueba las reglas, que las afirmaciones clave estén respaldadas por pasajes literales, que no haya **cifras que no estén en los documentos**, que no haya copia literal, que el tiempo de lectura esté en rango y que el titular no lleve exclamaciones.
+  - Solo corre con `MERIENEL_LIVE_AI=1` y credenciales. El gasto lo limita el decorador real (`MERIENEL_LIVE_AI_BUDGET_USD`, 1 USD por defecto) y el total se escribe en la salida de la prueba.
+
 ## 3. E2E (flujos del brief)
 
 Registro → verificación (email capturado por Mailpit en el entorno de test) → login → edición del día → consumo de tiempo (reloj acelerado) → pausa/reanudación → segunda pestaña/contexto → agotamiento y cierre → archivo → guardados → cuestionario → administración (revisar/aprobar artículo, publicar edición) → generación y publicación automática (job disparado manualmente con proveedor IA falso).
@@ -60,6 +101,7 @@ Más: accesibilidad (axe, 0 violaciones serias/críticas en pantallas principale
 
 ```
 cd backend  && dotnet test --solution MerienelBrief.slnx   # requiere Docker (Testcontainers)
+# Evaluación con la API real de Anthropic (de pago; antes: ant auth login o $env:ANTHROPIC_API_KEY): $env:MERIENEL_LIVE_AI='1'; dotnet test --project tests/MerienelBrief.Api.IntegrationTests -- --filter-class '*LiveAiEvalTests'
 # Ingesta real contra las fuentes (red; Wikidata necesita además $env:MERIENEL_LIVE_CONTACT_URL='https://…'): $env:MERIENEL_LIVE_SOURCES='1'; dotnet test --project tests/MerienelBrief.Api.IntegrationTests -- --filter-class '*LiveSourcesTests'
 cd frontend && npm test
 cd frontend && npm run check:contrast

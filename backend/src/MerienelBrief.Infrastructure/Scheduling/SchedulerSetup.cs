@@ -32,7 +32,7 @@ public static class SchedulerSetup
         services.AddOptions<SchedulerOptions>()
             .Bind(configuration.GetSection(SchedulerOptions.SectionName))
             .ValidateDataAnnotations()
-            .Validate(o => new[] { o.IngestCron, o.ClusterCron, o.CleanupCron }.All(c => CronExpression.TryParse(c, out _)), "Scheduler: expresión cron no válida.")
+            .Validate(o => new[] { o.IngestCron, o.ClusterCron, o.CleanupCron, o.TriageCron, o.GenerateCron, o.EvaluateCron }.All(c => CronExpression.TryParse(c, out _)), "Scheduler: expresión cron no válida.")
             .ValidateOnStart();
 
         var settings = configuration.GetSection(SchedulerOptions.SectionName).Get<SchedulerOptions>() ?? new SchedulerOptions();
@@ -76,6 +76,9 @@ public static class SchedulerSetup
                 Schedule<IngestSourcesJob>(q, IngestSourcesJob.Key, settings.IngestCron, zone, "Ingesta de fuentes con licencia");
                 Schedule<ClusterStoriesJob>(q, ClusterStoriesJob.Key, settings.ClusterCron, zone, "Agrupamiento y deduplicación de historias");
                 Schedule<CleanupJob>(q, CleanupJob.Key, settings.CleanupCron, zone, "Limpieza de datos caducados");
+                Schedule<TriageJob>(q, TriageJob.Key, settings.TriageCron, zone, "Triaje con IA de historias y temas");
+                Schedule<GenerateArticlesJob>(q, GenerateArticlesJob.Key, settings.GenerateCron, zone, "Generación de artículos con IA");
+                Schedule<EvaluateArticlesJob>(q, EvaluateArticlesJob.Key, settings.EvaluateCron, zone, "Evaluación de calidad de artículos generados");
             }
         });
 
@@ -88,6 +91,9 @@ public static class SchedulerSetup
         Domain.Jobs.JobKind.Ingest => IngestSourcesJob.Key,
         Domain.Jobs.JobKind.Cluster => ClusterStoriesJob.Key,
         Domain.Jobs.JobKind.Cleanup => CleanupJob.Key,
+        Domain.Jobs.JobKind.Triage => TriageJob.Key,
+        Domain.Jobs.JobKind.Generate => GenerateArticlesJob.Key,
+        Domain.Jobs.JobKind.Evaluate => EvaluateArticlesJob.Key,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Job sin registrar."),
     };
 

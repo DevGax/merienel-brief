@@ -58,3 +58,21 @@ public sealed class CleanupJob(PipelineRunner runner) : PipelineQuartzJob(runner
 {
     public static readonly JobKey Key = new("cleanup", "pipeline");
 }
+
+[DisallowConcurrentExecution]
+public sealed class TriageJob(PipelineRunner runner) : PipelineQuartzJob(runner, JobKind.Triage)
+{
+    public static readonly JobKey Key = new("triage", "pipeline");
+}
+
+[DisallowConcurrentExecution]
+public sealed class GenerateArticlesJob(PipelineRunner runner) : PipelineQuartzJob(runner, JobKind.Generate)
+{
+    public static readonly JobKey Key = new("generate", "pipeline");
+}
+
+[DisallowConcurrentExecution]
+public sealed class EvaluateArticlesJob(PipelineRunner runner) : PipelineQuartzJob(runner, JobKind.Evaluate)
+{
+    public static readonly JobKey Key = new("evaluate", "pipeline");
+}

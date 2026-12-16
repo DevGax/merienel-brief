@@ -16,4 +16,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="AI\EvalSet\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

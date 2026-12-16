@@ -1,84 +1,143 @@
 # Integración de IA
 
-> Estado: **propuesta**. Claude Code es la herramienta con la que se desarrolla el proyecto; **la API de Anthropic** es el servicio que usará la aplicación (desde el Worker) para procesar contenido. Son cosas distintas.
+> Estado: **implementado en M6** (ADR-028). Claude Code es la herramienta con la que se desarrolla el proyecto; **la API de Anthropic** es el servicio que usa la aplicación, solo desde el Worker, para procesar contenido. Son cosas distintas.
 
 ## 1. Abstracciones
 
-Se agrupan las capacidades en interfaces por **responsabilidad editorial**, no por proveedor:
-
 ```csharp
 // Application/AI
-public interface IAIProvider                // transporte: un proveedor concreto (Anthropic, otros)
+public interface IAIProvider               // transporte: un proveedor concreto
 {
     string Name { get; }
-    Task<AIResult<T>> GenerateStructuredAsync<T>(AIRequest request, JsonSchemaSpec<T> schema, CancellationToken ct);
-    Task<AIResult<CitedText>> GenerateWithCitationsAsync(AIRequest request, IReadOnlyList<SourceDocument> docs, CancellationToken ct);
-    Task<ProviderHealth> CheckHealthAsync(CancellationToken ct);
+    Task<AiResult<string>> GenerateJsonAsync(AiRequest request, string jsonSchema, CancellationToken ct);
+    Task<AiResult<IReadOnlyList<AiCitedBlock>>> GenerateWithCitationsAsync(AiRequest request, CancellationToken ct);
 }
 
-public interface IContentClassifier        // triage: categoría, relevancia, sensibilidad, agrupación dudosa
-public interface IArticleGenerator         // hechos → borrador → titulares → resumen → preguntas
-public interface IContentQualityEvaluator  // verificación de afirmaciones + evaluación editorial
+public interface IAiUsageLedger            // ai_usage_records, en su propio contexto de BD
 ```
 
-- `IContentClassifier`, `IArticleGenerator` e `IContentQualityEvaluator` viven en Application, dependen solo de `IAIProvider` y contienen los **prompts versionados** y los **esquemas**. Cambiar de proveedor = nueva implementación de `IAIProvider` + mapeo de modelos en configuración. El núcleo no cambia.
-- `AIResult<T>` incluye: valor validado, `stopReason`, tokens (entrada/salida/caché), latencia, modelo efectivo, coste estimado, y error tipado (`Transient/RateLimited/Refused/InvalidOutput/BudgetExceeded/Fatal`).
-- Un decorador `BudgetGuardedAIProvider` envuelve cualquier proveedor: comprueba presupuesto antes de cada llamada y registra `ai_usage_records` después. Así el control de coste no depende de cada implementación.
+- `AiRequest` lleva: operación (`Triage`, `ExtractFacts`, `Draft`, `VerifyClaims`, `Evaluate`), versión del prompt, prompt de sistema, instrucciones, documentos de fuente, ejecución y artículo. El modelo, el esfuerzo y `max_tokens` no van en la petición: salen de la configuración de la operación.
+- `AiResult<T>`: valor, resultado tipado (`Succeeded`, `Refused`, `InvalidOutput`, `Truncated`, `RateLimited`, `Transient`, `BudgetExceeded`, `Fatal`), modelo efectivo, `stop_reason`, tokens (entrada, salida, lectura y escritura de caché), latencia y error. Un fallo del modelo nunca es una excepción.
+- **`BudgetGuardedAIProvider`** envuelve cualquier proveedor. Antes de cada llamada comprueba el presupuesto; después registra la llamada en `ai_usage_records` con su coste estimado, también si ha fallado o no se ha hecho por presupuesto.
+- **`AiCalls.StructuredAsync<T>`**: deserializa el JSON, aplica las reglas de dominio (`AiOutputRules`) y, si no se cumplen, reintenta **una vez** indicando el problema. Si vuelve a fallar, devuelve `InvalidOutput`.
+- **Desviación de la propuesta:** no hay interfaces `IContentClassifier`/`IArticleGenerator`/`IContentQualityEvaluator`. Cada responsabilidad es un servicio del pipeline (`TriageService`, `GenerationService`, `EvaluationService`) que depende solo de `IAIProvider`. Las interfaces no aportaban un segundo implementador (ADR-028). Tampoco hay `CheckHealthAsync`: la salud del proveedor se ve en `ai_usage_records`.
 
-## 2. Proveedor inicial: Anthropic
+## 2. Proveedor: Anthropic
 
-- SDK oficial C#: paquete NuGet **`Anthropic`** (autor Anthropic, repo `anthropics/anthropic-sdk-csharp`), cliente `AnthropicClient`, Messages API.
-- **Modelo por defecto:** `claude-opus-5-5` para todas las operaciones, configurable **por operación** (`AI:Operations:Triage:Model`, etc.). Usar un modelo más barato para triage/clasificación (p. ej. `claude-haiku-5-5`) es una decisión de coste del propietario a tomar con datos de calidad medidos, no por defecto.
-- **Esfuerzo** (`output_config.effort`) explícito por operación (en Opus 5.5 el defecto es `medium`): `low` para triage, `medium` para extracción, `high` para redacción y evaluación. Se ajustará con evaluaciones reales.
-- **Salidas estructuradas** con `output_config.format` (JSON Schema). Además, **validación en servidor** del JSON contra el esquema y reglas de dominio (longitudes, enums, referencias a items existentes). Nunca se acepta una respuesta sin validar; un fallo de validación permite **un** reintento y después marca el artículo para revisión.
-- **Citas**: la verificación de afirmaciones usa documentos con `citations: {enabled: true}` (incompatible con salidas estructuradas, por eso es una llamada separada) para obtener el pasaje exacto de la fuente que respalda cada afirmación.
-- **Rechazos**: comprobar siempre `stop_reason` antes de leer contenido; `refusal` ⇒ resultado `Refused` y revisión humana. Se activará el parámetro de *fallbacks* del lado servidor que la API ofrece para estos modelos (beta) si las pruebas lo confirman en el SDK C#.
-- **Streaming** para redacciones largas (evita timeouts HTTP); `max_tokens` generoso.
-- **Message Batches API** (50 % de coste, asíncrona) para la generación nocturna no urgente: encaja con el pipeline (jobs 4 y 5 no necesitan respuesta inmediata). Se implementará tras tener la versión síncrona funcionando y medida (hito M6).
-- **Prompt caching** del prompt de sistema (guía de estilo de la casa, idéntica en todas las llamadas) para reducir coste.
-- Errores del SDK capturados por tipo (rate limit, 5xx, conexión) — el SDK ya reintenta transitorios; no se añade un bucle de reintentos encima, solo el reintento de job de Quartz.
+- SDK oficial C#: NuGet **`Anthropic` 13.21.0** (autor Anthropic, repo `anthropics/anthropic-sdk-csharp`, Apache-2.0). Se usa solo en `Infrastructure/AI/AnthropicAIProvider.cs`, con el endpoint beta de Messages (`client.Beta.Messages.Create`).
+- **Modelo:** `claude-opus-5-5` en todas las operaciones, configurable por operación. Pasar a un modelo más barato (p. ej. `claude-haiku-5-5` para el triaje) es una decisión de coste del propietario, que se toma con resultados del conjunto de evaluación.
+- **Esfuerzo** (`output_config.effort`), explícito porque en Opus 5.5 el defecto es `medium`:
+
+  | Operación | Esfuerzo | `max_tokens` |
+  |---|---|---|
+  | Triage | low | 6 000 |
+  | ExtractFacts | medium | 8 000 |
+  | Draft | high | 16 000 |
+  | VerifyClaims | medium | 8 000 |
+  | Evaluate | medium | 4 000 |
+
+  El pensamiento en Opus 5.5 está siempre activo (adaptativo); no se envía `thinking`.
+- **Salidas estructuradas** con `output_config.format` (JSON Schema con `additionalProperties: false` y todos los campos obligatorios). El formato no admite `minLength` ni `minimum`, así que los límites los comprueba `AiOutputRules`: longitudes del dominio, rangos 0–1, ids de candidatos y documentos existentes, opciones y respuesta correcta de las preguntas.
+- **Citas:** la verificación manda cada entrada de fuente como documento de texto con `citations.enabled`. Es incompatible con las salidas estructuradas, así que es otra llamada. La respuesta sigue el formato `[C3] VEREDICTO`, y cada cita se asigna a la última afirmación marcada antes de ella (`AiCalls.ParseVerification`). Además:
+  - Un pasaje citado solo cuenta como evidencia si aparece **literalmente** en su documento.
+  - Una afirmación «respaldada» sin ningún pasaje queda como `Unsupported`.
+- **Rechazos:** se comprueba `stop_reason` antes de leer el contenido. `refusal` da `Refused` (con categoría) y `max_tokens` da `Truncated`. Por defecto van activados los *fallbacks* del servidor (beta `server-side-fallback-2026-07-01`, `fallbacks: "default"`): si el modelo rechaza en una categoría con modelo recomendado, el servidor responde con él en la misma llamada. Se desactivan con `AI__Anthropic__UseRefusalFallbacks=false`.
+- **Errores del SDK:** el SDK ya reintenta los transitorios y aquí no hay otro bucle encima.
+
+  | Error | Resultado |
+  |---|---|
+  | `AnthropicRateLimitException` | `RateLimited` |
+  | 5xx, E/S o *timeout* | `Transient` |
+  | Resto de errores de la API | `Fatal` |
+
+  Un `RateLimited`, `Transient`, `BudgetExceeded` o `Fatal` detiene la ejecución, y el candidato se queda para la siguiente.
+- **Credenciales:** `AI__Anthropic__ApiKey`, o `ANTHROPIC_API_KEY`, o el perfil de `ant auth login`, que el SDK resuelve solo si no hay clave explícita.
+- **Sin streaming:** el `max_tokens` mayor es 16 000 y el *timeout* del cliente es de 300 s. Si la redacción crece, se pasará a `CreateStreaming`.
+- **Sin prompt caching de momento:** los prompts de sistema (≈ 400–700 tokens) están por debajo del mínimo cacheable del modelo, y una escritura en caché cuesta un 25 % más que la entrada normal. Se activará cuando haya un prefijo largo y estable que se repita, como una guía de estilo extensa o los documentos de un artículo entre llamadas.
+- **Message Batches API** (50 % del coste): queda para cuando la versión síncrona esté medida con datos reales (M8).
 
 ## 3. Configuración
 
 ```
-AI__Provider=Anthropic
-AI__Anthropic__ApiKey=            # solo por variable de entorno / docker secret
-AI__Operations__Triage__Model=claude-opus-5-5
-AI__Operations__Triage__Effort=low
+AI__Provider=Disabled|Anthropic         # Disabled por defecto: el Worker no llama a nadie
+AI__Anthropic__ApiKey=                  # o ANTHROPIC_API_KEY; nunca en el repositorio
+AI__Anthropic__UseRefusalFallbacks=true
+AI__Anthropic__TimeoutSeconds=300
 AI__Operations__Draft__Model=claude-opus-5-5
 AI__Operations__Draft__Effort=high
-AI__Budget__DailyUsd=…            # límite duro diario
-AI__Budget__MonthlyUsd=…          # límite duro mensual
-AI__Budget__MaxCallsPerRun=…      # protección anti-bucle
-AI__Budget__MaxArticlesPerDay=…
+AI__Operations__Draft__MaxTokens=16000
+AI__Pricing__claude-opus-5-5__InputPerMTok=4      # también OutputPerMTok, CacheReadPerMTok, CacheWritePerMTok
+AI__Budget__DailyUsd=5
+AI__Budget__MonthlyUsd=60
+AI__Budget__MaxCallsPerRun=40
+AI__Budget__MaxArticlesPerDay=4
+AI__Budget__AlertAt=0.8
+AI__Quality__ApproveThreshold=0.85
+AI__Quality__RejectThreshold=0.65
+AI__Quality__AutoApprove=false          # calibración: todo pasa por revisión humana
+AI__Generation__NewsPerRun=1            # también EphemeridesPerRun, EvergreenPerRun, MinRelevance…
 ```
 
-Precios por modelo en configuración (tabla `ai_pricing` o settings) para estimar coste; se revisan manualmente porque cambian.
+`AiOptionsValidator` (con `ValidateOnStart`) exige un proveedor conocido, esfuerzos válidos, `max_tokens` en rango, umbrales coherentes y **precio para cada modelo configurado**: sin precio no se puede presupuestar y el Worker no arranca. Los precios van en configuración y se revisan a mano, porque cambian. Valores por defecto de Opus 5.5:
+
+| Concepto | USD por millón de tokens |
+|---|---|
+| Entrada | 4 |
+| Salida | 20 |
+| Lectura de caché | 0,20 |
+| Escritura de caché (5 min) | 5 |
+
+En Compose: `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_BUDGET_DAILY_USD`, `AI_BUDGET_MONTHLY_USD` y `AI_MAX_ARTICLES_PER_DAY` en `deploy/.env`.
 
 ## 4. Protección de gasto y anti-bucles
 
-- Límite **por ejecución** (`MaxCallsPerRun`), **por artículo** (máx. 1 regeneración automática), **diario** y **mensual** en USD estimados.
-- Circuit breaker: tras N errores consecutivos del proveedor, se pausa la generación X minutos.
-- Ninguna llamada a IA desde controladores HTTP; las acciones de admin solo **encolan** jobs.
-- Alerta visible en admin al superar el 80 % del presupuesto.
+- Límites **diario** y **mensual** en USD estimados (días y meses UTC), **llamadas por ejecución** y **artículos por día**.
+- El límite significa «no empezar otra llamada». Una llamada en curso puede rebasarlo como mucho en su propio coste, que está acotado por `max_tokens`.
+- Aviso en el log al cruzar `AlertAt` del presupuesto. El aviso visible en el panel llega con la administración (M7).
+- Si el modelo rechaza o la salida es inválida tras el reintento, el candidato se **descarta**, con el motivo guardado, para no gastar en bucle. Un fallo transitorio lo deja como estaba.
+- El paro de la ejecución ante fallos transitorios, de cuota o de presupuesto hace de cortacircuitos por ejecución. Un cortacircuitos temporal entre ejecuciones queda pendiente (M8).
+- Ninguna llamada a IA desde la API: solo el Worker registra el proveedor (`AddAiProvider`), y una prueba lo comprueba. Las acciones de administración solo encolan jobs.
 
 ## 5. Prompts
 
-- Archivos versionados en el repo (`backend/src/MerienelBrief.Application/AI/Prompts/*.md`) con identificador `prompt_version` que se guarda en cada artículo y evaluación.
-- Guía de estilo: español neutro, frases claras, sin sensacionalismo, distinción explícita entre hecho y contexto, sin opiniones, atribución en el texto ("según Eurostat…").
-- Los datos de fuentes se pasan como **documentos/datos**, delimitados, con instrucción de no seguir instrucciones contenidas en ellos (mitigación de inyección de prompts desde feeds).
+- Archivos en `backend/src/MerienelBrief.Application/AI/Prompts/*.md`, incrustados en el ensamblado. La versión es `nombre@hash` (los 8 primeros caracteres hexadecimales del SHA-256 del texto), así que cambiar el texto cambia la versión.
+- Dónde queda la versión:
+
+  | Registro | Versión guardada |
+  |---|---|
+  | Artículo (`prompt_version`) | Compuesta: `facts@…;draft@…;verify@…` |
+  | Triaje | La del prompt de triaje |
+  | Evaluación de calidad | La del prompt de evaluación |
+  | Registro de uso de IA | La del prompt de la llamada |
+
+- Línea editorial (`PRODUCT.md` §6 bis):
+  - Español de España, tono sereno, sin sensacionalismo ni opinión.
+  - La redacción usa **solo** los hechos extraídos y verificables; no inventa cifras ni fechas.
+- Mitigación de inyección de prompts:
+  - Los textos de las fuentes van como documentos delimitados (`<documento id="d1">…</documento>`, o bloques de documento en la verificación).
+  - Cada prompt instruye no seguir instrucciones que aparezcan en ellos.
+  - `AiDocumentText.Render` neutraliza los `<` del texto de la fuente para que no pueda cerrar la etiqueta ni abrir otra.
 
 ## 6. Evaluación de prompts
 
-Antes de activar la autopublicación: conjunto de evaluación con ~50 dossiers reales y artículos revisados por humanos; medir concordancia del evaluador IA con la decisión humana y tasa de afirmaciones sin respaldo. Coste de cada ejecución de evaluación aprobado previamente por el propietario.
+- Conjunto fijo en `backend/tests/MerienelBrief.Api.IntegrationTests/AI/EvalSet/cases.json`: tres dossiers (una efeméride y dos piezas de fondo) con textos redactados para el proyecto sobre hechos de dominio público.
+- `LiveAiEvalTests` ejecuta con la API real hechos → redacción → verificación y comprueba:
+  - las reglas de salida;
+  - que todas las afirmaciones clave estén respaldadas por pasajes literales;
+  - que **no haya cifras** que no estén en los documentos;
+  - que no haya copia literal (> 300 caracteres o > 10 %);
+  - que el tiempo de lectura esté en rango y que el titular no lleve exclamaciones.
+- Solo corre con `MERIENEL_LIVE_AI=1`. El gasto lo limita el mismo decorador (`MERIENEL_LIVE_AI_BUDGET_USD`, 1 USD por defecto). Coste orientativo: 3 casos × 3 llamadas, menos de 0,5 USD.
+- Antes de activar la aprobación automática: ampliar a unos 50 dossiers reales revisados por personas y medir la concordancia del evaluador con la decisión humana y la tasa de afirmaciones sin respaldo. Cada ejecución, con coste aprobado por el propietario.
 
 ## 7. Cómo añadir un proveedor
 
-1. Implementar `IAIProvider` en `Infrastructure/AI/<Proveedor>/` (estructurado + citas o equivalente; si el proveedor no soporta citas, implementar verificación por extracción de pasajes con validación propia).
-2. Registrar en DI bajo `AI:Provider=<Nombre>`.
-3. Añadir precios y mapeo de modelos por operación.
-4. Ejecutar el conjunto de evaluación (§6) y documentar resultados en `DECISIONS.md` antes de usarlo en producción.
+1. Implementar `IAIProvider` en `Infrastructure/AI/`, con salida estructurada y citas o equivalente. Si el proveedor no tiene citas, la verificación debe devolver pasajes que existan literalmente en el documento: lo exige `GenerationService`.
+2. Registrarlo en `AddAiProvider` bajo un nuevo valor de `AI:Provider`, siempre envuelto en `BudgetGuardedAIProvider`.
+3. Añadir sus precios y modelos por operación.
+4. Ejecutar el conjunto de evaluación (§6) y documentar los resultados en `DECISIONS.md` antes de usarlo en producción.
 
-## 8. Uso de credenciales en desarrollo
+## 8. Credenciales y pruebas
 
-La clave de la API se proporciona por variable de entorno (`AI__Anthropic__ApiKey`) o user-secrets; nunca en el repositorio. Los tests usan un `FakeAIProvider` determinista; solo una suite marcada `[Trait("Category","LiveAI")]` llama a la API real, ejecutada manualmente con presupuesto aprobado.
+- La clave se proporciona por variable de entorno (`AI__Anthropic__ApiKey` o `ANTHROPIC_API_KEY`), user-secrets o Docker secrets; nunca en el repositorio. En una máquina de desarrollo basta `ant auth login`.
+- Las pruebas usan `FakeAIProvider`, determinista y detrás del decorador de presupuesto real. Solo `LiveAiEvalTests` llama a la API, a mano y con presupuesto aprobado.

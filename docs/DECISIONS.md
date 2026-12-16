@@ -195,3 +195,45 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
   - Un hecho con fecha registrada en calendario juliano no aparece en ningún día: se prefiere perderlo a fecharlo mal.
   - Entre los resultados hay temas que no encajan con la línea editorial (sucesos violentos, finales deportivas, páginas «Anexo:»). Filtrarlos es triaje editorial de M6 y M7, no de la ingesta.
   - La mezcla diaria (actualidad, efeméride y fondo) se cierra en M6.
+
+## ADR-028 — Pipeline de IA: triaje, generación con verificación por citas y evaluación determinista
+**Estado:** Aceptada · 2026-12-16 (M6)
+- **Contexto:** M6 debía convertir las historias y temas de M5 en artículos trazables:
+  - sin publicar nada sin fuentes ni con afirmaciones clave sin respaldo;
+  - con el gasto acotado;
+  - con la IA solo en el Worker;
+  - con un modelo por defecto `claude-opus-5-5` configurable por operación.
+- **Decisión:**
+  - **Tres jobs** (`TriageJob`, `GenerateArticlesJob`, `EvaluateArticlesJob`) sobre el mismo `PipelineRunner` de ADR-025: idempotencia, clúster y registro de ejecuciones.
+  - **Una abstracción de transporte** (`IAIProvider`: JSON con esquema y texto con citas) en lugar de tres interfaces por responsabilidad. Las responsabilidades son los tres servicios del pipeline, sin una segunda implementación que justificara las interfaces.
+  - **Anthropic por el endpoint beta de Messages** del SDK oficial (13.21.0), por dos motivos:
+    - **los *fallbacks* de rechazo del servidor**, activados por defecto (`server-side-fallback-2026-07-01`, `fallbacks: "default"`), que se desactivan con `AI:Anthropic:UseRefusalFallbacks=false`;
+    - documentos con citas y `output_config` en la misma superficie.
+  - Esfuerzo explícito por operación: `low` en el triaje, `high` en la redacción y `medium` en el resto (el defecto de Opus 5.5 es `medium`).
+  - **Generación en tres llamadas:** hechos (estructurada), redacción (estructurada, solo con esos hechos) y verificación (documentos con citas). Citas y salida estructurada no se pueden combinar en una llamada. Una cita solo cuenta como evidencia si su pasaje está literalmente en el documento.
+  - **Validación doble:** el esquema JSON estricto en la API, y además `AiOutputRules` en el código (longitudes del dominio, rangos e ids existentes), porque el formato no admite restricciones numéricas ni de longitud. Si no se cumplen, hay un reintento con el problema indicado y después el candidato se descarta.
+  - **Presupuesto como decorador** (`BudgetGuardedAIProvider`) sobre cualquier proveedor, con un registro de uso que guarda en su propio contexto de BD. Así cada llamada queda registrada aunque el pipeline no llegue a guardar. Hay límites diario, mensual, por ejecución y de artículos por día.
+  - **La decisión de calidad es determinista** (`QualityScoring`, en el dominio). La IA solo aporta cinco valoraciones; las puertas y la trazabilidad se miden en código. El estado se cambia siempre con `ArticleWorkflow`, que añade su propia puerta: ninguna afirmación clave sin respaldo en `Approve`/`Publish`.
+  - **Calibración:** `AutoApprove=false` por defecto (todo a revisión humana) y `News` nunca se aprueba sola.
+  - Tiempo de lectura por tipo, para que una edición de 6–8 piezas quepa en 600 s:
+
+    | Tipo | Segundos |
+    |---|---|
+    | `News` | 60–240 |
+    | `Explainer` | 90–300 |
+    | `Brief` | 20–90 |
+
+  - **Mezcla diaria**, que cierra ADR-027: una pieza de actualidad, una efeméride (que se cumple en los dos días siguientes) y una de fondo por ejecución, con 4 artículos al día como máximo.
+- **Alternativas descartadas:**
+  - Endpoint GA sin *fallbacks*: un rechazo deja la pieza sin generar.
+  - Una sola llamada de redacción con citas: sin salida estructurada habría que interpretar texto libre.
+  - Que la IA decida aprobar: no es explicable ni auditable.
+  - Message Batches desde el principio: el 50 % más barato, pero sin medir antes la versión síncrona. Queda para M8.
+  - Prompt caching: los prompts de sistema están por debajo del mínimo cacheable.
+- **Consecuencias:**
+  - Coste por artículo de unas 4 llamadas de Opus 5.5. Con los límites por defecto (5 USD/día, 4 artículos), el presupuesto sobra. Se medirá con la ejecución real controlada.
+  - Los dossiers son breves (extractos de RSS y etiquetas de Wikidata, sin scraping), así que habrá artículos cortos y afirmaciones que van a revisión. Enriquecer los dossiers con fuentes licenciadas es la mejora de calidad prioritaria.
+  - Un tema sin entrada de fuente no se genera: no hay documentos que citar.
+  - El presupuesto se cuenta en días UTC, no en horario editorial.
+  - Una llamada en curso puede rebasar el límite como mucho en su propio coste.
+  - No hay cortacircuitos entre ejecuciones; cada ejecución se detiene ante el primer fallo transitorio.

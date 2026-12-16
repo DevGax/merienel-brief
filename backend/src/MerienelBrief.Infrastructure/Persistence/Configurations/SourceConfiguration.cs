@@ -109,12 +109,18 @@ internal sealed class StoryClusterConfiguration : IEntityTypeConfiguration<Story
         {
             t.HasCheckConstraint("ck_story_clusters_status", EnumCheck.Sql<StoryClusterStatus>("status"));
             t.HasCheckConstraint("ck_story_clusters_item_count", "item_count >= 0");
+            t.HasCheckConstraint("ck_story_clusters_triage_status", EnumCheck.Sql<TriageStatus>("triage_status"));
+            t.HasCheckConstraint("ck_story_clusters_relevance", "relevance IS NULL OR relevance BETWEEN 0 AND 1");
         });
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).ValueGeneratedNever();
         builder.Property(c => c.TopicLabel).HasMaxLength(StoryCluster.TopicMaxLength + 1).IsRequired();
         builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(c => c.TriageStatus).HasConversion<string>().HasMaxLength(20);
+        builder.Property(c => c.TriageReason).HasMaxLength(TriageVerdict.ReasonMaxLength).IsRequired();
+        builder.Property(c => c.TriagePromptVersion).HasMaxLength(100).IsRequired();
         builder.HasIndex(c => new { c.Status, c.LastSeenAt });
+        builder.HasIndex(c => new { c.TriageStatus, c.Relevance });
         builder.HasOne<Category>().WithMany().HasForeignKey(c => c.CategoryId).OnDelete(DeleteBehavior.SetNull);
     }
 }
@@ -176,6 +182,7 @@ internal sealed class TopicBacklogConfiguration : IEntityTypeConfiguration<Topic
             t.HasCheckConstraint("ck_topic_backlog_anniversary",
                 "(anniversary_month IS NULL AND anniversary_day IS NULL) OR (anniversary_month BETWEEN 1 AND 12 AND anniversary_day BETWEEN 1 AND 31)");
             t.HasCheckConstraint("ck_topic_backlog_references", "cardinality(reference_urls) >= 1");
+            t.HasCheckConstraint("ck_topic_backlog_relevance", "relevance IS NULL OR relevance BETWEEN 0 AND 1");
         });
         builder.HasKey(t => t.Id);
         builder.Property(t => t.Id).ValueGeneratedNever();
@@ -185,6 +192,8 @@ internal sealed class TopicBacklogConfiguration : IEntityTypeConfiguration<Topic
         builder.Property(t => t.Summary).HasMaxLength(TopicBacklogItem.SummaryMaxLength).IsRequired();
         builder.Property(t => t.TopicFingerprint).HasMaxLength(64).IsFixedLength().IsRequired();
         builder.Property(t => t.ReferenceUrls).IsRequired();
+        builder.Property(t => t.TriageReason).HasMaxLength(TriageVerdict.ReasonMaxLength).IsRequired();
+        builder.Property(t => t.TriagePromptVersion).HasMaxLength(100).IsRequired();
         builder.Property<uint>("xmin").IsRowVersion();
         builder.HasIndex(t => t.TopicFingerprint).IsUnique();
         builder.HasIndex(t => new { t.Status, t.AnniversaryMonth, t.AnniversaryDay });

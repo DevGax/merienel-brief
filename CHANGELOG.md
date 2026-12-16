@@ -5,6 +5,16 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Añadido
+- 2026-12-16 — **M6 Pipeline de IA y calidad editorial:**
+  - Jobs de triaje, generación y evaluación en el Worker.
+  - Proveedor Anthropic (SDK oficial 13.21.0, `claude-opus-5-5`, esfuerzo y `max_tokens` por operación, *fallbacks* de rechazo del servidor activados) tras la abstracción `IAIProvider`.
+  - Generación en tres pasos: hechos, redacción y verificación con citas. Afirmaciones y evidencia trazables hasta el pasaje de la fuente (`article_claims`, `claim_evidence`).
+  - Evaluación determinista con puertas, puntuación ponderada, legibilidad Fernández-Huerta, anti-copia y rangos de lectura por tipo (`quality_evaluations`).
+  - Aprobación automática desactivada durante la calibración, y nunca para `News`.
+  - Presupuesto diario, mensual, por ejecución y de artículos por día, con registro de cada llamada (`ai_usage_records`).
+  - Prompts versionados por hash.
+  - Pruebas con `FakeAIProvider`, y conjunto de evaluación con la API real (`MERIENEL_LIVE_AI=1`).
+  - Migración `AiGenerationPipeline` y ADR-028.
 - 2026-12-16 — **M5, tercera fuente A:** conector `WikidataOnThisDay` (SPARQL 1.1 contra el servicio de consultas v2 de Wikidata, datos CC0) con hechos y nacimientos de cada día en calendario gregoriano para `topic_backlog`; fuente sembrada, verificada y habilitada (migración `WikidataEphemerides`); ADR-027. Las efemérides de Wikimedia (texto CC BY-SA) quedan deshabilitadas, sustituidas por Wikidata.
 - 2026-12-15 — **M5 Quartz, fuentes e ingesta:** Worker con Quartz.NET 4 en clúster sobre PostgreSQL (esquema `quartz`, escalable con `--scale worker=N`); jobs de ingesta, agrupación de historias y limpieza con registro de ejecuciones (`content_generation_runs`) que hace de cerrojo de idempotencia; conectores RSS/Atom y de efemérides de Wikimedia con peticiones condicionales, backoff y deshabilitado automático; fuentes con licencia en el modelo (EC y Eurostat habilitadas, CC BY 4.0; Wikimedia registrada y deshabilitada); deduplicación por id y URL canónica; efemérides a `topic_backlog`; API de administración de fuentes, ejecuciones, disparo manual idempotente y auditoría; `audit_logs` append-only por trigger; `--grant-role` por consola; defensa SSRF por dirección en el cliente de ingesta; ADR-025 y ADR-026.
 - 2026-12-15 — **M4 Lectura y límite de diez minutos:** modelo de artículos (secciones, fuentes, preguntas, datos clave) y ediciones con `ArticleWorkflow` y puertas de publicación; temporizador con el servidor como única autoridad (latidos, pausa, sesión activa única con «Leer aquí», agotamiento a 600 s, reinicio por zona horaria) y bloqueo de fila; portada, artículo, pantalla de cierre, biblioteca (historial y guardados) y preguntas; temporizador accesible en la cabecera; edición de demostración solo para desarrollo y E2E; E2E de lectura con reloj controlado y lectura real en el stack completo; ADR-023 y ADR-024.
@@ -15,6 +25,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - 2026-12-15 — Hito M0: documentación inicial de análisis y planificación (`docs/*`), `CLAUDE.md`, `PROGRESS.md`.
 
 ### Cambiado
+- 2026-12-16 — `ArticleWorkflow` no aprueba ni publica artículos con afirmaciones clave sin respaldo. Nuevas variables opcionales del Worker en `deploy/.env`: `AI_PROVIDER` (`Disabled` por defecto), `ANTHROPIC_API_KEY` y `AI_BUDGET_*`/`AI_MAX_ARTICLES_PER_DAY`. `PROGRESS.md`: se retiran líneas de M5 que se habían copiado por error en las secciones de M1–M4.
 - 2026-12-15 — `EditorialOptions` pasa de la API a `Application/Common` (la usan también los jobs) con la interfaz `IEditorialCalendar`. El log de peticiones se registra antes del manejador de excepciones, de modo que anota el código real (404, 422…) y no un 500 por cada excepción de dominio traducida. Nueva variable obligatoria `INGESTION_CONTACT_URL` (https) en `deploy/.env`; el CI la rellena.
 - 2026-12-15 — Tras entrar, la ruta por defecto es `/hoy` (antes `/perfil`). La navegación con sesión muestra Hoy · Biblioteca · Tu cuenta. El migrador del overlay `docker-compose.mailpit.yml` siembra la edición de demostración. Las factorías de pruebas de integración construyen sus hosts de uno en uno.
 - 2026-12-15 — CI: gitleaks marcaba como secreto un JWT falso de un test de autorización. El test ahora genera el token firmado con una clave aleatoria, y el hallazgo del commit `1c590d3` se ignora por huella en `.gitleaksignore`.

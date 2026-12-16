@@ -7,6 +7,7 @@ using MerienelBrief.Application.Admin;
 using MerienelBrief.Application.Pipeline;
 using MerienelBrief.Domain.Jobs;
 using MerienelBrief.Infrastructure;
+using MerienelBrief.Infrastructure.AI;
 using MerienelBrief.Infrastructure.Identity;
 using MerienelBrief.Infrastructure.Scheduling;
 using Microsoft.EntityFrameworkCore;
@@ -160,12 +161,16 @@ public sealed class QuartzClusterTests(PipelineApiFactory factory) : IAsyncLifet
             ["Scheduler:IngestCron"] = "0 0 0 1 1 ? 2099",
             ["Scheduler:ClusterCron"] = "0 0 0 1 1 ? 2099",
             ["Scheduler:CleanupCron"] = "0 0 0 1 1 ? 2099",
+            ["Scheduler:TriageCron"] = "0 0 0 1 1 ? 2099",
+            ["Scheduler:GenerateCron"] = "0 0 0 1 1 ? 2099",
+            ["Scheduler:EvaluateCron"] = "0 0 0 1 1 ? 2099",
         }).Build();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(configuration);
         services.AddApplication();
         services.AddInfrastructure(configuration);
+        services.AddAiProvider(configuration);
         services.AddMerienelScheduler(configuration, runJobs: true, o =>
         {
             o.InstanceId = instanceId;

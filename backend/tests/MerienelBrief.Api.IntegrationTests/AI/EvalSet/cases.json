@@ -1,0 +1,45 @@
+{
+  "description": "Conjunto de evaluación de la generación (M6). Textos de dossier redactados para el proyecto sobre hechos de dominio público; no reproducen ninguna fuente. Cada caso comprueba las puertas: hechos con documentos válidos, afirmaciones clave respaldadas, cifras sin inventar, sin copia literal y tiempo de lectura en rango.",
+  "cases": [
+    {
+      "id": "efemeride-wright",
+      "kind": "Explainer",
+      "brief": "Efeméride para el 17 de diciembre. Se cumplen 123 años. No la presentes como noticia: cuenta qué ocurrió y por qué sigue siendo interesante.",
+      "category": "Ciencia y tecnología",
+      "documents": [
+        {
+          "title": "Primer vuelo controlado de un avión a motor",
+          "text": "El 17 de diciembre de 1903, cerca de Kitty Hawk, en Carolina del Norte (Estados Unidos), Orville Wright pilotó el Flyer, un biplano con motor de gasolina diseñado por él y su hermano Wilbur. Aquel primer vuelo duró unos 12 segundos y recorrió unos 37 metros. Ese mismo día los hermanos hicieron cuatro vuelos; el más largo, pilotado por Wilbur, duró 59 segundos y cubrió unos 260 metros. Se considera el primer vuelo controlado y sostenido de una aeronave más pesada que el aire propulsada por motor."
+        },
+        {
+          "title": "Los hermanos Wright y el control de la aeronave",
+          "text": "Los Wright fabricaban bicicletas en Dayton (Ohio). Su aportación clave fue el control en tres ejes: alabeo, cabeceo y guiñada. Para el alabeo idearon la torsión de las alas, que deformaba los extremos para inclinar el aparato. Antes del Flyer probaron planeadores y construyeron un pequeño túnel de viento para medir la sustentación de distintos perfiles de ala."
+        }
+      ]
+    },
+    {
+      "id": "divulgacion-fotosintesis",
+      "kind": "Explainer",
+      "brief": "Pieza divulgativa atemporal: explica el tema con claridad, sin presentarlo como noticia.",
+      "category": "Ciencia y tecnología",
+      "documents": [
+        {
+          "title": "Cómo funciona la fotosíntesis",
+          "text": "La fotosíntesis es el proceso por el que plantas, algas y algunas bacterias usan la energía de la luz para fabricar azúcares a partir de dióxido de carbono y agua, y liberan oxígeno como subproducto. Ocurre en los cloroplastos, que contienen clorofila, un pigmento que absorbe sobre todo luz roja y azul y refleja la verde. Tiene dos fases: en la fase luminosa se capta la energía de la luz y se rompe el agua; en el ciclo de Calvin se fija el carbono del aire para formar glucosa."
+        }
+      ]
+    },
+    {
+      "id": "historia-rosetta",
+      "kind": "Explainer",
+      "brief": "Pieza divulgativa atemporal: explica el tema con claridad, sin presentarlo como noticia.",
+      "category": "Historia",
+      "documents": [
+        {
+          "title": "La piedra de Rosetta",
+          "text": "La piedra de Rosetta es una estela de granodiorita hallada en 1799 cerca de la ciudad egipcia de Rashid (Rosetta) durante la campaña francesa en Egipto. Contiene un mismo decreto del año 196 antes de Cristo escrito en tres sistemas: jeroglíficos egipcios, escritura demótica y griego antiguo. Como el griego se podía leer, sirvió de clave para descifrar los jeroglíficos. Jean-François Champollion anunció el desciframiento en 1822. Desde 1802 se conserva en el Museo Británico de Londres."
+        }
+      ]
+    }
+  ]
+}

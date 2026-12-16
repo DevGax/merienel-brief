@@ -1,5 +1,7 @@
 using MerienelBrief.Domain.Articles;
 using MerienelBrief.Domain.Catalog;
+using MerienelBrief.Domain.Sources;
+using MerienelBrief.Domain.Topics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -29,9 +31,16 @@ internal sealed class ArticleConfiguration : IEntityTypeConfiguration<Article>
         builder.Property(a => a.Context).HasMaxLength(Article.ContextMaxLength).IsRequired();
         builder.Property(a => a.KeyFacts).IsRequired();
         builder.Property(a => a.Language).HasMaxLength(8).IsRequired();
+        builder.Property(a => a.PromptVersion).HasMaxLength(200).IsRequired();
+        builder.Property(a => a.QualityScore).HasPrecision(5, 4);
         builder.Property<uint>("xmin").IsRowVersion();
 
         builder.HasIndex(a => a.Slug).IsUnique();
+        // Como mucho un artículo por historia y por tema (CONTENT_PIPELINE §4, job 4).
+        builder.HasIndex(a => a.ClusterId).IsUnique().HasFilter("cluster_id IS NOT NULL");
+        builder.HasIndex(a => a.TopicId).IsUnique().HasFilter("topic_id IS NOT NULL");
+        builder.HasOne<StoryCluster>().WithMany().HasForeignKey(a => a.ClusterId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<TopicBacklogItem>().WithMany().HasForeignKey(a => a.TopicId).OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(a => new { a.Status, a.CategoryId });
         builder.HasOne<Category>().WithMany().HasForeignKey(a => a.CategoryId).OnDelete(DeleteBehavior.Restrict);
 
@@ -41,6 +50,43 @@ internal sealed class ArticleConfiguration : IEntityTypeConfiguration<Article>
         builder.Navigation(a => a.Sections).HasField("_sections").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(a => a.Sources).HasField("_sources").UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Navigation(a => a.Questions).HasField("_questions").UsePropertyAccessMode(PropertyAccessMode.Field);
+        builder.HasMany(a => a.Claims).WithOne().HasForeignKey(c => c.ArticleId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(a => a.Claims).HasField("_claims").UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class ArticleClaimConfiguration : IEntityTypeConfiguration<ArticleClaim>
+{
+    public void Configure(EntityTypeBuilder<ArticleClaim> builder)
+    {
+        builder.ToTable("article_claims", t =>
+        {
+            t.HasCheckConstraint("ck_article_claims_importance", EnumCheck.Sql<ClaimImportance>("importance"));
+            t.HasCheckConstraint("ck_article_claims_support", EnumCheck.Sql<ClaimSupport>("support_status"));
+        });
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.ClaimText).HasMaxLength(ArticleClaim.TextMaxLength).IsRequired();
+        builder.Property(c => c.Importance).HasConversion<string>().HasMaxLength(20);
+        builder.Property(c => c.Support).HasColumnName("support_status").HasConversion<string>().HasMaxLength(20);
+        builder.HasIndex(c => new { c.ArticleId, c.Position }).IsUnique();
+        builder.HasMany(c => c.Evidence).WithOne().HasForeignKey(e => e.ClaimId).OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(c => c.Evidence).HasField("_evidence").UsePropertyAccessMode(PropertyAccessMode.Field);
+    }
+}
+
+internal sealed class ClaimEvidenceConfiguration : IEntityTypeConfiguration<ClaimEvidence>
+{
+    public void Configure(EntityTypeBuilder<ClaimEvidence> builder)
+    {
+        builder.ToTable("claim_evidence");
+        builder.HasKey(e => new { e.ClaimId, e.SourceItemId });
+        builder.Property(e => e.QuoteSnippet).HasMaxLength(ClaimEvidence.QuoteMaxLength);
+        builder.Property(e => e.Locator).HasMaxLength(ClaimEvidence.LocatorMaxLength).IsRequired();
+        // Las entradas que respaldan un artículo se marcan «Used» y la limpieza no las purga; si se borran
+        // a mano, la evidencia desaparece con ellas (Restrict lo impediría).
+        builder.HasOne<SourceItem>().WithMany().HasForeignKey(e => e.SourceItemId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(e => e.SourceItemId);
     }
 }
 
@@ -69,6 +115,7 @@ internal sealed class ArticleSourceConfiguration : IEntityTypeConfiguration<Arti
         builder.Property(s => s.CitedTitle).HasMaxLength(ArticleSource.TitleMaxLength).IsRequired();
         builder.Property(s => s.CitedUrl).HasMaxLength(ArticleSource.UrlMaxLength).IsRequired();
         builder.HasIndex(s => new { s.ArticleId, s.Position }).IsUnique();
+        builder.HasOne<SourceItem>().WithMany().HasForeignKey(s => s.SourceItemId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 

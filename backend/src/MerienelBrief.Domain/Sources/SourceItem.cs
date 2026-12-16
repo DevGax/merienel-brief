@@ -93,4 +93,7 @@ public sealed class SourceItem
         ClusterId = cluster.Id;
         Status = SourceItemStatus.Clustered;
     }
+
+    /// <summary>La entrada respalda un artículo: la limpieza ya no la purga (trazabilidad).</summary>
+    public void MarkUsed() => Status = SourceItemStatus.Used;
 }

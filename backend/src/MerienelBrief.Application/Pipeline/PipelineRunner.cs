@@ -14,6 +14,9 @@ public sealed partial class PipelineRunner(
     IngestionService ingestion,
     ClusteringService clustering,
     CleanupService cleanup,
+    TriageService triage,
+    GenerationService generation,
+    EvaluationService evaluation,
     ILogger<PipelineRunner> logger)
 {
     /// <returns>La ejecución terminada, o <c>null</c> si ese disparo ya se había procesado.</returns>
@@ -33,6 +36,9 @@ public sealed partial class PipelineRunner(
                 JobKind.Ingest => await ingestion.IngestDueSourcesAsync(cancellationToken),
                 JobKind.Cluster => await clustering.ClusterNewItemsAsync(cancellationToken),
                 JobKind.Cleanup => await cleanup.RunAsync(cancellationToken),
+                JobKind.Triage => await triage.RunAsync(run.Id, cancellationToken),
+                JobKind.Generate => await generation.RunAsync(run.Id, cancellationToken),
+                JobKind.Evaluate => await evaluation.RunAsync(run.Id, cancellationToken),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de ejecución sin implementar."),
             };
             await FinishAsync(run, result.Status, result.ItemsIn, result.ItemsOut, result.ErrorSummary, result.Details, cancellationToken);

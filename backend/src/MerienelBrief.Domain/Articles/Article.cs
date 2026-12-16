@@ -23,6 +23,7 @@ public sealed class Article : AuditableEntity
     private readonly List<ArticleSection> _sections = [];
     private readonly List<ArticleSource> _sources = [];
     private readonly List<ArticleQuestion> _questions = [];
+    private readonly List<ArticleClaim> _claims = [];
 
     /// <summary>Materialización desde la base de datos.</summary>
     private Article()
@@ -85,6 +86,23 @@ public sealed class Article : AuditableEntity
 
     public DateTimeOffset? DeletedAt { get; private set; }
 
+    /// <summary>Historia de la que nace la pieza (como mucho un artículo por historia).</summary>
+    public Guid? ClusterId { get; private set; }
+
+    /// <summary>Tema del backlog del que nace la pieza (como mucho un artículo por tema).</summary>
+    public Guid? TopicId { get; private set; }
+
+    /// <summary>Versión de los prompts que generaron el texto; vacía en artículos escritos a mano.</summary>
+    public string PromptVersion { get; private set; } = string.Empty;
+
+    /// <summary>Tema sensible según el triaje: siempre pasa por revisión humana.</summary>
+    public bool IsSensitive { get; private set; }
+
+    /// <summary>Puntuación de calidad de la última evaluación (0–1).</summary>
+    public decimal? QualityScore { get; private set; }
+
+    public IReadOnlyList<ArticleClaim> Claims => _claims;
+
     public IReadOnlyList<ArticleSection> Sections => _sections;
 
     public IReadOnlyList<ArticleSource> Sources => _sources;
@@ -129,7 +147,7 @@ public sealed class Article : AuditableEntity
         RecalculateReadingTime();
     }
 
-    public void AddSource(Guid id, SourceRole role, string publisher, string citedTitle, string citedUrl, DateTimeOffset accessedAt)
+    public void AddSource(Guid id, SourceRole role, string publisher, string citedTitle, string citedUrl, DateTimeOffset accessedAt, Guid? sourceItemId = null)
     {
         EnsureEditable();
         if (_sources.Any(s => string.Equals(s.CitedUrl, citedUrl, StringComparison.OrdinalIgnoreCase)))
@@ -137,7 +155,40 @@ public sealed class Article : AuditableEntity
             throw new DomainException("duplicate_source", "Esa fuente ya está citada en el artículo.");
         }
 
-        _sources.Add(ArticleSource.Create(id, _sources.Count + 1, role, publisher, citedTitle, citedUrl, accessedAt));
+        _sources.Add(ArticleSource.Create(id, _sources.Count + 1, role, publisher, citedTitle, citedUrl, accessedAt, sourceItemId));
+    }
+
+    public ArticleClaim AddClaim(Guid id, string claimText, ClaimImportance importance)
+    {
+        EnsureEditable();
+        var claim = ArticleClaim.Create(id, _claims.Count + 1, claimText, importance);
+        _claims.Add(claim);
+        return claim;
+    }
+
+    /// <summary>Origen de una pieza generada por el pipeline (una historia o un tema, nunca ambos).</summary>
+    public void RecordGeneration(Guid? clusterId, Guid? topicId, string promptVersion, bool isSensitive)
+    {
+        EnsureEditable();
+        if (clusterId is null == topicId is null)
+        {
+            throw new DomainException("invalid-origin", "Una pieza generada nace de una historia o de un tema.");
+        }
+
+        ClusterId = clusterId;
+        TopicId = topicId;
+        PromptVersion = Text.Require(promptVersion, 100, "prompt_version");
+        IsSensitive = isSensitive;
+    }
+
+    public void RecordQualityScore(decimal score)
+    {
+        if (score is < 0 or > 1)
+        {
+            throw new DomainException("invalid-quality-score", "La puntuación va de 0 a 1.");
+        }
+
+        QualityScore = decimal.Round(score, 4);
     }
 
     public void AddQuestion(Guid id, string prompt, IReadOnlyList<string> options, int correctOption, string explanation)

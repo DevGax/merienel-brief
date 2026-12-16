@@ -42,7 +42,7 @@ public static class ArticleWorkflow
         return EditorialReview.Record(reviewId, article.Id, reviewerId, action, from, to, notes, now);
     }
 
-    /// <summary>Puertas mínimas: fuentes trazables y nunca contenido de muestra en una edición.</summary>
+    /// <summary>Puertas mínimas: fuentes trazables, afirmaciones clave respaldadas y nunca contenido de muestra en una edición.</summary>
     private static void EnsurePublishable(Article article)
     {
         if (article.IsSample)
@@ -58,6 +58,12 @@ public static class ArticleWorkflow
         if (article.Kind == ArticleKind.News && article.Sources.All(s => s.Role != SourceRole.Primary))
         {
             throw new DomainException("missing-primary-source", "Una pieza de actualidad necesita al menos una fuente primaria.");
+        }
+
+        // Trazabilidad: una afirmación clave sin pasaje que la respalde bloquea la aprobación.
+        if (article.Claims.Any(c => c.Importance == ClaimImportance.Key && !c.IsBacked))
+        {
+            throw new DomainException("unbacked-key-claims", "Hay afirmaciones clave sin respaldo verificado en las fuentes.");
         }
 
         if (article.KeyFacts.Count == 0)

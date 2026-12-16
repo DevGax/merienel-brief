@@ -8,6 +8,9 @@ public enum JobKind
     Ingest,
     Cluster,
     Cleanup,
+    Triage,
+    Generate,
+    Evaluate,
 }
 
 public enum JobTrigger

@@ -24,6 +24,113 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("MerienelBrief.Domain.AI.AiUsageRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<long>("CacheReadTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cache_read_tokens");
+
+                    b.Property<long>("CacheWriteTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("cache_write_tokens");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("ErrorCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("error_code");
+
+                    b.Property<decimal>("EstimatedCostUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)")
+                        .HasColumnName("estimated_cost_usd");
+
+                    b.Property<long>("InputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<int>("LatencyMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_ms");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("operation");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<long>("OutputTokens")
+                        .HasColumnType("bigint")
+                        .HasColumnName("output_tokens");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("StopReason")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("stop_reason");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ai_usage_records");
+
+                    b.HasIndex("ArticleId")
+                        .HasDatabaseName("ix_ai_usage_records_article_id");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_ai_usage_records_created_at");
+
+                    b.HasIndex("RunId")
+                        .HasDatabaseName("ix_ai_usage_records_run_id");
+
+                    b.ToTable("ai_usage_records", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_ai_usage_records_cost", "estimated_cost_usd >= 0");
+
+                            t.HasCheckConstraint("ck_ai_usage_records_operation", "operation IN ('Triage', 'ExtractFacts', 'Draft', 'VerifyClaims', 'Evaluate')");
+
+                            t.HasCheckConstraint("ck_ai_usage_records_status", "status IN ('Succeeded', 'Refused', 'InvalidOutput', 'Truncated', 'RateLimited', 'Transient', 'BudgetExceeded', 'Fatal')");
+                        });
+                });
+
             modelBuilder.Entity("MerienelBrief.Domain.Accounts.UserPreferences", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -88,6 +195,10 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
 
+                    b.Property<Guid?>("ClusterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cluster_id");
+
                     b.Property<string>("Context")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -112,6 +223,10 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_sample");
 
+                    b.Property<bool>("IsSensitive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_sensitive");
+
                     b.PrimitiveCollection<string[]>("KeyFacts")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -129,9 +244,20 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(8)")
                         .HasColumnName("language");
 
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("prompt_version");
+
                     b.Property<DateTimeOffset?>("PublishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("published_at");
+
+                    b.Property<decimal?>("QualityScore")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("quality_score");
 
                     b.Property<int>("ReadingTimeSeconds")
                         .HasColumnType("integer")
@@ -161,6 +287,10 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(600)")
                         .HasColumnName("summary");
 
+                    b.Property<Guid?>("TopicId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("topic_id");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -177,9 +307,19 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_articles_category_id");
 
+                    b.HasIndex("ClusterId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_articles_cluster_id")
+                        .HasFilter("cluster_id IS NOT NULL");
+
                     b.HasIndex("Slug")
                         .IsUnique()
                         .HasDatabaseName("ix_articles_slug");
+
+                    b.HasIndex("TopicId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_articles_topic_id")
+                        .HasFilter("topic_id IS NOT NULL");
 
                     b.HasIndex("Status", "CategoryId")
                         .HasDatabaseName("ix_articles_status_category_id");
@@ -193,6 +333,53 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_articles_sample_not_published", "NOT (is_sample AND status = 'Published')");
 
                             t.HasCheckConstraint("ck_articles_status", "status IN ('Discovered', 'Processing', 'PendingReview', 'Approved', 'Published', 'Rejected', 'Archived')");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleClaim", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<string>("ClaimText")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasColumnName("claim_text");
+
+                    b.Property<string>("Importance")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("importance");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<string>("Support")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("support_status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_article_claims");
+
+                    b.HasIndex("ArticleId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_article_claims_article_id_position");
+
+                    b.ToTable("article_claims", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_article_claims_importance", "importance IN ('Key', 'Supporting')");
+
+                            t.HasCheckConstraint("ck_article_claims_support", "support_status IN ('Pending', 'Supported', 'Partial', 'Unsupported', 'Contradicted')");
                         });
                 });
 
@@ -322,8 +509,15 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("role");
 
+                    b.Property<Guid?>("SourceItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_item_id");
+
                     b.HasKey("Id")
                         .HasName("pk_article_sources");
+
+                    b.HasIndex("SourceItemId")
+                        .HasDatabaseName("ix_article_sources_source_item_id");
 
                     b.HasIndex("ArticleId", "Position")
                         .IsUnique()
@@ -333,6 +527,36 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_article_sources_role", "role IN ('Primary', 'Corroborating', 'Background')");
                         });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ClaimEvidence", b =>
+                {
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("claim_id");
+
+                    b.Property<Guid>("SourceItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_item_id");
+
+                    b.Property<string>("Locator")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("locator");
+
+                    b.Property<string>("QuoteSnippet")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("quote_snippet");
+
+                    b.HasKey("ClaimId", "SourceItemId")
+                        .HasName("pk_claim_evidence");
+
+                    b.HasIndex("SourceItemId")
+                        .HasDatabaseName("ix_claim_evidence_source_item_id");
+
+                    b.ToTable("claim_evidence", "app");
                 });
 
             modelBuilder.Entity("MerienelBrief.Domain.Articles.EditorialReview", b =>
@@ -884,7 +1108,7 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
 
                     b.ToTable("content_generation_runs", "app", t =>
                         {
-                            t.HasCheckConstraint("ck_content_generation_runs_kind", "kind IN ('Ingest', 'Cluster', 'Cleanup')");
+                            t.HasCheckConstraint("ck_content_generation_runs_kind", "kind IN ('Ingest', 'Cluster', 'Cleanup', 'Triage', 'Generate', 'Evaluate')");
 
                             t.HasCheckConstraint("ck_content_generation_runs_status", "status IN ('Running', 'Succeeded', 'PartiallySucceeded', 'Failed', 'Skipped')");
 
@@ -998,6 +1222,76 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_saved_articles_user_id_saved_at");
 
                     b.ToTable("saved_articles", "app");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Quality.QualityEvaluation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ArticleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("article_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("decision");
+
+                    b.Property<string>("Evaluator")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("evaluator");
+
+                    b.Property<decimal>("OverallScore")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("overall_score");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("prompt_version");
+
+                    b.PrimitiveCollection<string[]>("Reasons")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("reasons");
+
+                    b.Property<Guid?>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<string>("Scores")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("scores");
+
+                    b.HasKey("Id")
+                        .HasName("pk_quality_evaluations");
+
+                    b.HasIndex("RunId")
+                        .HasDatabaseName("ix_quality_evaluations_run_id");
+
+                    b.HasIndex("ArticleId", "CreatedAt")
+                        .HasDatabaseName("ix_quality_evaluations_article_id_created_at");
+
+                    b.ToTable("quality_evaluations", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_quality_evaluations_decision", "decision IN ('AutoPublishable', 'NeedsReview', 'Reject')");
+
+                            t.HasCheckConstraint("ck_quality_evaluations_evaluator", "evaluator IN ('Rules', 'Ai', 'Human')");
+
+                            t.HasCheckConstraint("ck_quality_evaluations_score", "overall_score BETWEEN 0 AND 1");
+                        });
                 });
 
             modelBuilder.Entity("MerienelBrief.Domain.Reading.DailyUsage", b =>
@@ -1491,6 +1785,14 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at");
 
+                    b.Property<double?>("Relevance")
+                        .HasColumnType("double precision")
+                        .HasColumnName("relevance");
+
+                    b.Property<bool>("Sensitive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sensitive");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1503,6 +1805,28 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(501)")
                         .HasColumnName("topic_label");
 
+                    b.Property<string>("TriagePromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("triage_prompt_version");
+
+                    b.Property<string>("TriageReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("triage_reason");
+
+                    b.Property<string>("TriageStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("triage_status");
+
+                    b.Property<DateTimeOffset?>("TriagedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("triaged_at");
+
                     b.HasKey("Id")
                         .HasName("pk_story_clusters");
 
@@ -1512,11 +1836,18 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                     b.HasIndex("Status", "LastSeenAt")
                         .HasDatabaseName("ix_story_clusters_status_last_seen_at");
 
+                    b.HasIndex("TriageStatus", "Relevance")
+                        .HasDatabaseName("ix_story_clusters_triage_status_relevance");
+
                     b.ToTable("story_clusters", "app", t =>
                         {
                             t.HasCheckConstraint("ck_story_clusters_item_count", "item_count >= 0");
 
+                            t.HasCheckConstraint("ck_story_clusters_relevance", "relevance IS NULL OR relevance BETWEEN 0 AND 1");
+
                             t.HasCheckConstraint("ck_story_clusters_status", "status IN ('Open', 'Closed')");
+
+                            t.HasCheckConstraint("ck_story_clusters_triage_status", "triage_status IN ('Pending', 'Selected', 'Discarded', 'Used')");
                         });
                 });
 
@@ -1561,6 +1892,14 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("reference_urls");
 
+                    b.Property<double?>("Relevance")
+                        .HasColumnType("double precision")
+                        .HasColumnName("relevance");
+
+                    b.Property<bool>("Sensitive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sensitive");
+
                     b.Property<Guid?>("SourceItemId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_item_id");
@@ -1589,6 +1928,18 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("character(64)")
                         .HasColumnName("topic_fingerprint")
                         .IsFixedLength();
+
+                    b.Property<string>("TriagePromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("triage_prompt_version");
+
+                    b.Property<string>("TriageReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("triage_reason");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1629,6 +1980,8 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_topic_backlog_origin", "origin IN ('AiProposal', 'Editor', 'Ephemeris', 'NewsContext')");
 
                             t.HasCheckConstraint("ck_topic_backlog_references", "cardinality(reference_urls) >= 1");
+
+                            t.HasCheckConstraint("ck_topic_backlog_relevance", "relevance IS NULL OR relevance BETWEEN 0 AND 1");
 
                             t.HasCheckConstraint("ck_topic_backlog_status", "status IN ('Proposed', 'Accepted', 'InProgress', 'Used', 'Discarded')");
                         });
@@ -2961,6 +3314,21 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                     b.ToTable("qrtz_triggers", "quartz");
                 });
 
+            modelBuilder.Entity("MerienelBrief.Domain.AI.AiUsageRecord", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_ai_usage_records_articles_article_id");
+
+                    b.HasOne("MerienelBrief.Domain.Jobs.JobRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_ai_usage_records_job_runs_run_id");
+                });
+
             modelBuilder.Entity("MerienelBrief.Domain.Accounts.UserPreferences", b =>
                 {
                     b.HasOne("MerienelBrief.Infrastructure.Identity.AppUser", null)
@@ -2996,6 +3364,28 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_articles_categories_category_id");
+
+                    b.HasOne("MerienelBrief.Domain.Sources.StoryCluster", null)
+                        .WithMany()
+                        .HasForeignKey("ClusterId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_articles_story_clusters_cluster_id");
+
+                    b.HasOne("MerienelBrief.Domain.Topics.TopicBacklogItem", null)
+                        .WithMany()
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_articles_topic_backlog_topic_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleClaim", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany("Claims")
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_article_claims_articles_article_id");
                 });
 
             modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleQuestion", b =>
@@ -3026,6 +3416,29 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_article_sources_articles_article_id");
+
+                    b.HasOne("MerienelBrief.Domain.Sources.SourceItem", null)
+                        .WithMany()
+                        .HasForeignKey("SourceItemId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_article_sources_source_items_source_item_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ClaimEvidence", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.ArticleClaim", null)
+                        .WithMany("Evidence")
+                        .HasForeignKey("ClaimId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_claim_evidence_article_claims_claim_id");
+
+                    b.HasOne("MerienelBrief.Domain.Sources.SourceItem", null)
+                        .WithMany()
+                        .HasForeignKey("SourceItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_claim_evidence_source_items_source_item_id");
                 });
 
             modelBuilder.Entity("MerienelBrief.Domain.Articles.EditorialReview", b =>
@@ -3110,6 +3523,22 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_saved_articles_asp_net_users_user_id");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Quality.QualityEvaluation", b =>
+                {
+                    b.HasOne("MerienelBrief.Domain.Articles.Article", null)
+                        .WithMany()
+                        .HasForeignKey("ArticleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_quality_evaluations_articles_article_id");
+
+                    b.HasOne("MerienelBrief.Domain.Jobs.JobRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_quality_evaluations_content_generation_runs_run_id");
                 });
 
             modelBuilder.Entity("MerienelBrief.Domain.Reading.DailyUsage", b =>
@@ -3319,11 +3748,18 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MerienelBrief.Domain.Articles.Article", b =>
                 {
+                    b.Navigation("Claims");
+
                     b.Navigation("Questions");
 
                     b.Navigation("Sections");
 
                     b.Navigation("Sources");
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Articles.ArticleClaim", b =>
+                {
+                    b.Navigation("Evidence");
                 });
 
             modelBuilder.Entity("MerienelBrief.Domain.Editions.DailyEdition", b =>

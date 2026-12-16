@@ -1,7 +1,9 @@
 using MerienelBrief.Application.Abstractions;
 using MerienelBrief.Domain.Accounts;
 using MerienelBrief.Domain.Audit;
+using MerienelBrief.Domain.AI;
 using MerienelBrief.Domain.Articles;
+using MerienelBrief.Domain.Quality;
 using MerienelBrief.Domain.Catalog;
 using MerienelBrief.Domain.Editions;
 using MerienelBrief.Domain.Jobs;
@@ -61,6 +63,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<TopicBacklogItem> TopicBacklog => Set<TopicBacklogItem>();
 
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    public DbSet<QualityEvaluation> QualityEvaluations => Set<QualityEvaluation>();
+
+    public DbSet<AiUsageRecord> AiUsageRecords => Set<AiUsageRecord>();
 
     /// <summary>Claves de Data Protection compartidas por todas las instancias (tokens de email y de restablecimiento).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
