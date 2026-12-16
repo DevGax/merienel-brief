@@ -9,7 +9,7 @@ _Última actualización: 2026-12-15_
 | M2 — Identidad visual y sistema de diseño | **Completado** y fusionado en `main` (PR #2) |
 | M3 — Autenticación y cuentas | **Completado** y fusionado en `main` (PR #3) |
 | M4 — Lectura y límite de diez minutos | **Completado** y fusionado en `main` (PR #4) |
-| M5 — Quartz, fuentes e ingesta | **Completado en local** (rama `feature/m5-ingesta`), pendiente de revisión y commit del propietario. Tercera fuente A: Wikidata (ADR-027); falta su prueba en vivo con el conector (ver abajo) |
+| M5 — Quartz, fuentes e ingesta | **Completado en local** (rama `feature/m5-ingesta`), pendiente de revisión y commit del propietario. Criterio «≥ 3 fuentes A» cumplido: EC, Eurostat y Wikidata (ADR-027) |
 | M6 — Generación con IA | Pendiente de aprobación para empezar |
 
 ## M5 — Quartz, fuentes e ingesta (rama `feature/m5-ingesta`)
@@ -31,6 +31,7 @@ _Última actualización: 2026-12-15_
 - **Ingesta real en Docker** (stack aislado `merienel-m5e2e`, imágenes con nombre propio para no tocar las locales, 2 Workers, cron de prueba cada minuto): EC 10 items y Eurostat 11; 21 items agrupados en 21 clusters (noticias distintas); 0 ejecuciones duplicadas; ambos nodos en `qrtz_scheduler_state`. Al parar un Worker, el otro siguió ejecutando todos los ciclos y el nodo caído salió del clúster. Stack retirado con `down -v` e imágenes de prueba borradas.
 - **En vivo con el conector real** (`MERIENEL_LIVE_SOURCES=1`): 4/4 (EC, Eurostat, efemérides de Wikimedia y la candidata Our World in Data), también tras añadir la defensa SSRF.
 - **Wikidata contra el servicio real:** la consulta exacta que genera el código (extraída de `WikidataOnThisDayReader.BuildUri`) se ejecutó contra `query-next.wikidata.org` desde el navegador el 2026-12-16: HTTP 200, 0,66 s, 16,8 KB y 30 resultados (18 hechos y 12 nacimientos, de Beethoven al Motín del té). El fixture de la prueba reproduce la forma de esa respuesta. Con un contacto genérico (`example.org`), el servicio responde **403** («Please give a real contact address in your User-Agent»).
+- **En vivo con el conector real y Wikidata** (2026-12-16, con la URL del repositorio como contacto, autorizado por el propietario): **5/5** (EC, Eurostat, Wikidata, Wikimedia y Our World in Data). Todas las entradas de Wikidata llegan con fecha y pasan las reglas de `SourceItem`.
 - `dotnet list package --vulnerable --include-transitive`: ninguna. gitleaks 8.30.1 sobre `backend/src`, `backend/tests` y `docs`: sin hallazgos (en `deploy/` solo marca `deploy/.env`, local e ignorado por git). Frontend sin cambios en este hito.
 
 ### Problemas encontrados y resueltos
@@ -45,7 +46,6 @@ _Última actualización: 2026-12-15_
 - La primera versión de la prueba de clúster pasaba también sin clúster (no detectaba nada): se rehízo para que el segundo nodo arranque mientras el primero ejecuta, y se comprobó con la mutación.
 
 ### Pendiente / no verificado
-- **Criterio «ingesta real de ≥ 3 fuentes A verificadas»:** la tercera es Wikidata (decisión del propietario del 2026-12-16; data.europa.eu no tiene feed y no se raspa). Su consulta está validada contra el servicio real, pero **falta la prueba en vivo con el conector HTTP del Worker**: necesita una URL de contacto real (`MERIENEL_LIVE_CONTACT_URL`, o `INGESTION_CONTACT_URL` en el stack).
 - Panel de administración en Angular: no forma parte de M5. Solo existe la API; el panel llega con la revisión editorial (M7).
 - Outbox persistente del correo con Quartz (ADR-022 lo dejaba para M5): no se ha hecho; sigue la cola en memoria.
 - Anonimizar el actor de `audit_logs` al borrar una cuenta: necesita una función `SECURITY DEFINER` (ADR-025).
