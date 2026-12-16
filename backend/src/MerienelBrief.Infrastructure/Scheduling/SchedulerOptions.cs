@@ -22,6 +22,18 @@ public sealed class SchedulerOptions
     [Required]
     public string CleanupCron { get; set; } = "0 30 3 * * ?";
 
+    /// <summary>Triaje con IA, cada hora tras el agrupamiento.</summary>
+    [Required]
+    public string TriageCron { get; set; } = "0 25 * * * ?";
+
+    /// <summary>Generación a las 15:00 y 19:00 (hora editorial), para la edición del día siguiente.</summary>
+    [Required]
+    public string GenerateCron { get; set; } = "0 0 15,19 * * ?";
+
+    /// <summary>Evaluación de lo generado, cada hora.</summary>
+    [Required]
+    public string EvaluateCron { get; set; } = "0 40 * * * ?";
+
     [Range(1, 300)]
     public int CheckinIntervalSeconds { get; set; } = 10;
 

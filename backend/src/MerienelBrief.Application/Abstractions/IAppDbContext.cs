@@ -1,9 +1,11 @@
+using MerienelBrief.Domain.AI;
 using MerienelBrief.Domain.Articles;
 using MerienelBrief.Domain.Audit;
 using MerienelBrief.Domain.Catalog;
 using MerienelBrief.Domain.Editions;
 using MerienelBrief.Domain.Jobs;
 using MerienelBrief.Domain.Library;
+using MerienelBrief.Domain.Quality;
 using MerienelBrief.Domain.Reading;
 using MerienelBrief.Domain.Sources;
 using MerienelBrief.Domain.Topics;
@@ -48,6 +50,11 @@ public interface IAppDbContext
     DbSet<JobRun> JobRuns { get; }
 
     DbSet<TopicBacklogItem> TopicBacklog { get; }
+
+    DbSet<QualityEvaluation> QualityEvaluations { get; }
+
+    /// <summary>Solo lectura desde la aplicación: se escribe con <c>IAiUsageLedger</c>.</summary>
+    DbSet<AiUsageRecord> AiUsageRecords { get; }
 
     /// <summary>Solo inserción (ver <c>AuditLog</c>).</summary>
     DbSet<AuditLog> AuditLogs { get; }

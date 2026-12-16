@@ -71,6 +71,12 @@ services:
       <<: *db-env
       # URL https de contacto que viaja en el User-Agent de la ingesta (obligatoria).
       Ingestion__ContactUrl: ${INGESTION_CONTACT_URL:?Falta INGESTION_CONTACT_URL}
+      # IA (solo el Worker). Disabled por defecto: no se llama a nadie hasta configurarla y aprobar presupuesto.
+      AI__Provider: ${AI_PROVIDER:-Disabled}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI__Budget__DailyUsd: ${AI_BUDGET_DAILY_USD:-5}
+      AI__Budget__MonthlyUsd: ${AI_BUDGET_MONTHLY_USD:-60}
+      AI__Budget__MaxArticlesPerDay: ${AI_MAX_ARTICLES_PER_DAY:-4}
     depends_on:
       migrator: { condition: service_completed_successfully }
     restart: unless-stopped

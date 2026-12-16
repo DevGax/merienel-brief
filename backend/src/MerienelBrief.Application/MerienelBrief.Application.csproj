@@ -3,6 +3,10 @@
     <ProjectReference Include="..\MerienelBrief.Domain\MerienelBrief.Domain.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Prompts versionados: la versión es nombre@hash del texto (AI/PromptLibrary.cs). -->
+    <EmbeddedResource Include="AI\Prompts\*.md" LogicalName="Prompts.%(Filename).md" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <!-- FromSql/ExecuteSql: bloqueo de fila del temporizador (ADR-023). -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />

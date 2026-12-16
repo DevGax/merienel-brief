@@ -1,11 +1,13 @@
 using MerienelBrief.Application;
 using MerienelBrief.Infrastructure;
+using MerienelBrief.Infrastructure.AI;
 using MerienelBrief.Infrastructure.Scheduling;
 using Quartz;
 using Serilog;
 
 // Host del pipeline editorial: Quartz en clúster (JobStore en PostgreSQL) con los jobs de ingesta,
-// agrupamiento y limpieza (docs/CONTENT_PIPELINE.md). Las llamadas a IA llegarán aquí en M6, nunca a la API.
+// agrupamiento, limpieza, triaje, generación y evaluación (docs/CONTENT_PIPELINE.md). Las llamadas a IA
+// solo ocurren aquí, nunca en la API.
 Log.Logger = new LoggerConfiguration().WriteTo.Console(formatProvider: System.Globalization.CultureInfo.InvariantCulture).CreateBootstrapLogger();
 
 try
@@ -19,6 +21,7 @@ try
     builder.Services.AddApplication();
     builder.Services.AddInfrastructure(builder.Configuration);
     builder.Services.AddSourceConnectors(builder.Configuration);
+    builder.Services.AddAiProvider(builder.Configuration);
     builder.Services.AddMerienelScheduler(builder.Configuration, runJobs: true);
 
     // Al parar, espera a que terminen los jobs en curso (stop_grace_period en Compose).

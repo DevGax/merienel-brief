@@ -57,3 +57,20 @@ public enum StoryClusterStatus
     Open,
     Closed,
 }
+
+/// <summary>Decisión del triaje con IA sobre una historia o un tema (CONTENT_PIPELINE §4, job 3).</summary>
+public enum TriageStatus
+{
+    Pending,
+    Selected,
+    Discarded,
+
+    /// <summary>Ya generó un artículo.</summary>
+    Used,
+}
+
+/// <summary>Resultado validado del triaje de un candidato.</summary>
+public sealed record TriageVerdict(Guid? CategoryId, double Relevance, bool Suitable, bool Sensitive, string Reason, string PromptVersion)
+{
+    public const int ReasonMaxLength = 500;
+}

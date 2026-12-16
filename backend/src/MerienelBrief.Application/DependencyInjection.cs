@@ -24,6 +24,9 @@ public static class DependencyInjection
         services.AddScoped<IngestionService>();
         services.AddScoped<ClusteringService>();
         services.AddScoped<CleanupService>();
+        services.AddScoped<TriageService>();
+        services.AddScoped<GenerationService>();
+        services.AddScoped<EvaluationService>();
         services.AddScoped<PipelineRunner>();
         services.AddScoped<AdminSourcesService>();
         services.AddScoped<AdminPipelineService>();

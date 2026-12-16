@@ -1,5 +1,7 @@
+using MerienelBrief.Application.AI;
 using MerienelBrief.Application.Pipeline;
 using MerienelBrief.Domain.Sources;
+using MerienelBrief.Infrastructure.AI;
 using MerienelBrief.Infrastructure.Identity;
 using MerienelBrief.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -7,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace MerienelBrief.Api.IntegrationTests.Infrastructure;
 
@@ -20,6 +23,11 @@ public sealed class PipelineApiFactory : PostgresApiFactory
 
     public FakeSourceConnector Sources { get; } = new();
 
+    public FakeAIProvider Ai { get; } = new();
+
+    /// <summary>Opciones de IA vivas (singleton): cada prueba que las cambia las restaura con <see cref="ResetPipelineAsync"/>.</summary>
+    public AiOptions AiOptions => Services.GetRequiredService<IOptions<AiOptions>>().Value;
+
     /// <summary>
     /// Estado limpio del pipeline para cada prueba (las de una colección van en serie). La auditoría no se
     /// borra (es solo de inserción): las pruebas la filtran por entidad.
@@ -27,10 +35,24 @@ public sealed class PipelineApiFactory : PostgresApiFactory
     public async Task ResetPipelineAsync()
     {
         Sources.Reset();
+        Ai.Reset();
+        var fresh = new AiOptions { Provider = AiProviders.Anthropic };
+        AiOptions.Provider = fresh.Provider;
+        AiOptions.Budget = fresh.Budget;
+        AiOptions.Quality = fresh.Quality;
+        AiOptions.Generation = fresh.Generation;
         Clock.Set(DateTimeOffset.UtcNow);
+
+        // DELETE y no TRUNCATE: los artículos generados referencian historias, temas y entradas.
         await WithDbAsync(db => db.Database.ExecuteSqlRawAsync(
             """
-            TRUNCATE app.topic_backlog, app.source_items, app.story_clusters, app.content_generation_runs;
+            DELETE FROM app.editorial_reviews WHERE article_id IN (SELECT id FROM app.articles WHERE prompt_version <> '');
+            DELETE FROM app.articles WHERE prompt_version <> '';
+            TRUNCATE app.ai_usage_records, app.quality_evaluations;
+            DELETE FROM app.topic_backlog;
+            DELETE FROM app.source_items;
+            DELETE FROM app.story_clusters;
+            DELETE FROM app.content_generation_runs;
             UPDATE app.content_sources SET is_enabled = false, next_fetch_at = NULL, consecutive_failures = 0, e_tag = NULL, last_modified = NULL;
             """));
     }
@@ -95,10 +117,16 @@ public sealed class PipelineApiFactory : PostgresApiFactory
     {
         builder.UseSetting("Scheduler:IdleWaitSeconds", "1");
         builder.UseSetting("RateLimiting:AdminPermitsPerMinute", "100000");
+        builder.UseSetting("AI:Provider", AiProviders.Anthropic);
+
+        // La API real no registra IA (solo el Worker); aquí el pipeline se ejecuta en el host de pruebas con
+        // el proveedor simulado detrás del decorador de presupuesto real.
+        builder.ConfigureServices((context, services) => services.AddAiProvider(context.Configuration));
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<ISourceConnector>(Sources);
+            services.ReplaceAiProvider(Ai);
         });
     }
 }

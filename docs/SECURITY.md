@@ -37,7 +37,16 @@
 - **SSRF:** las URLs de fuentes solo las da de alta un Admin y deben ser `https` sin credenciales. El cliente HTTP del Worker (`SourceHttpHandler`, M5) resuelve el host en cada conexión, también tras una redirección, y solo se conecta a unicast global. Así bloquea loopback, redes privadas, enlace local (`169.254.169.254`, metadatos de nube), CGNAT, ULA y prefijos IPv6 que encapsulan IPv4, y también el *DNS rebinding*. Va sin proxy, con 5 redirecciones como máximo, 30 s y 5 MB.
 - **Consulta SPARQL (Wikidata):** la consulta la genera el código; de la fuente solo entra el idioma, validado contra `^[a-z]{2,3}$`, y la fecha como enteros. El endpoint no puede llevar consulta propia (lo impide el dominio). La respuesta JSON se lee con profundidad máxima 32 y solo se aceptan entidades `http://www.wikidata.org/entity/Q…` y artículos https.
 - **XML de terceros (XXE):** los feeds se leen con DTD ignorada, sin resolvedor de entidades externas y con límite de expansión; un XML malformado o no soportado cuenta como fallo de la fuente.
-- **Inyección de prompts:** contenido de feeds tratado como datos (ver `AI_INTEGRATION.md` §5); la salida de IA nunca se ejecuta ni se interpreta como HTML sin sanitizar; los artículos no se publican sin pasar puertas de calidad.
+- **Inyección de prompts (M6):** el texto de las fuentes va siempre como documento delimitado y nunca en el prompt de sistema.
+  - Cada prompt indica que lo que haya dentro son datos y no órdenes.
+  - Los `<` del texto se neutralizan para que no pueda cerrar la etiqueta `<documento>` ni abrir otra.
+  - La salida solo se usa tras validarla contra el esquema JSON y las reglas del dominio. Los ids de candidatos y documentos deben existir: una respuesta no puede hacer referencia a algo que no se le dio.
+  - Un pasaje citado solo cuenta como evidencia si está literalmente en el documento.
+  - El texto generado se trata como Markdown no confiable: se sanitiza al renderizar, como todo el cuerpo de artículo.
+  - Ninguna pieza generada se aprueba sola durante la calibración (`AI:Quality:AutoApprove=false`). `News` no se aprueba sola nunca.
+  - Riesgo residual: un feed que manipule al modelo para que *valore* mal un candidato en el triaje. Solo puede llevarlo a generación o descartarlo, y nunca a publicación sin pasar las puertas ni la revisión humana.
+- **IA solo en el Worker:** la API no registra `IAIProvider` (prueba `AiBoundaryTests`); los botones de administración solo encolan jobs.
+- **Gasto de IA:** límites diario, mensual, por ejecución y de artículos por día, comprobados antes de cada llamada. Cada llamada, también las rechazadas por presupuesto, queda en `ai_usage_records`. El Worker no arranca si un modelo configurado no tiene precio.
 - **Errores:** `ProblemDetails` sin trazas en producción; detalle solo en logs.
 
 ## 4. Secretos
@@ -45,7 +54,7 @@
 - Nunca en el repo. `.env.example` con nombres y sin valores; `.gitignore` cubre `.env`, `appsettings.*.local.json`, `*.pfx`.
 - Desarrollo: `dotnet user-secrets` y `.env` local. Producción: variables de entorno / Docker secrets en el servidor, con permisos restringidos.
 - Escaneo de secretos (gitleaks) en CI antes de cada merge, sobre todo el historial. Los falsos positivos ya publicados se ignoran uno a uno por huella en `.gitleaksignore` (commit, archivo, regla y línea), con su justificación; nunca se desactiva una regla ni se excluye un archivo. En código nuevo, los datos de prueba con forma de secreto (p. ej. JWT) se generan en tiempo de ejecución, no como literales.
-- Clave de firma JWT, clave de API de Anthropic, contraseña de BD y SMTP: rotables sin cambiar código. En el stack: `JWT_SIGNING_KEY`, `SMTP_*` y `POSTGRES_PASSWORD` en `deploy/.env` (no versionado; `INGESTION_CONTACT_URL` va ahí también, aunque no es secreta); el CI genera valores de un solo uso.
+- Clave de firma JWT, clave de API de Anthropic, contraseña de BD y SMTP: rotables sin cambiar código. La clave de Anthropic (`ANTHROPIC_API_KEY` en `deploy/.env`, o `AI__Anthropic__ApiKey`) solo la recibe el Worker. No se escribe en logs: los errores del proveedor se registran por tipo y mensaje del SDK, nunca con la petición. En el stack: `JWT_SIGNING_KEY`, `SMTP_*` y `POSTGRES_PASSWORD` en `deploy/.env` (no versionado; `INGESTION_CONTACT_URL` va ahí también, aunque no es secreta); el CI genera valores de un solo uso.
 
 ## 5. Datos personales (RGPD)
 

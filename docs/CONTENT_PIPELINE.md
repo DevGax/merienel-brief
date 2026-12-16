@@ -69,9 +69,9 @@ Horas en zona editorial (`Europe/Madrid`, configurable).
 |---|---|---|---|---|
 | 1 | `IngestSourcesJob` ✅ M5 | cada 30 min (`Scheduler:IngestCron`; respeta el intervalo de cada fuente) | Descarga feeds/APIs, normaliza, crea `source_items` y propone efemérides | Ejecución: UNIQUE(`kind`,`idempotency_key`). Datos: UNIQUE(`source_id`,`external_id`) + URL canónica en feeds |
 | 2 | `ClusterStoriesJob` ✅ M5 | cada hora, al minuto 15 (`Scheduler:ClusterCron`) | Agrupa items nuevos de feeds: mismo `content_hash` o similitud de titular (Jaccard de palabras significativas) ≥ 0,5 con un cluster abierto; si no, abre uno. Cierra los clusters sin items en 72 h. La IA para candidatos ambiguos llega con el triaje (M6) | Item → un cluster; re-ejecutable (solo procesa `New`) |
-| 3 | `TriageJob` | cada hora | IA: categoría, relevancia, idoneidad (¿interesa a un público general dentro de un día?), riesgo (tema sensible) | Por cluster con `prompt_version`; no repite si ya evaluado con esa versión |
-| 4 | `GenerateArticlesJob` | 15:00 y 19:00 | Para los N clusters más relevantes y M temas educativos: extracción de hechos → redacción → preguntas | Lock por cluster/tema; artículo único por (`cluster_id`) |
-| 5 | `EvaluateArticlesJob` | tras 4 y cada hora | Reglas + verificación de afirmaciones con citas + evaluación editorial IA → decisión | Una evaluación por (artículo, versión de contenido) |
+| 3 | `TriageJob` ✅ M6 | cada hora, al minuto 25 (`Scheduler:TriageCron`) | IA, en lotes de 10: sección, relevancia (0–1), aptitud y sensibilidad de las historias de las últimas 72 h y de los temas propuestos. Por debajo de `AI:Generation:MinRelevance` (0,5) se descarta aunque el modelo lo vea apto | Solo candidatos `Pending`/`Proposed`; se guarda la versión del prompt |
+| 4 | `GenerateArticlesJob` ✅ M6 | 15:00 y 19:00 (`Scheduler:GenerateCron`) | Por ejecución: 1 historia seleccionada (actualidad), 1 efeméride que se cumple en los próximos 2 días y 1 tema de fondo, con el límite de artículos por día. Hechos → redacción → verificación con citas (§5) | Artículo único por historia y por tema (índices únicos parciales); el candidato queda `Used` |
+| 5 | `EvaluateArticlesJob` ✅ M6 | cada hora, al minuto 40 (`Scheduler:EvaluateCron`) | Reglas + evaluación editorial con IA (prompt distinto del redactor) → decisión (§6) y transición con `ArticleWorkflow` | Solo artículos generados en `Processing`; al evaluarse salen de ese estado |
 | 6 | `PrepareEditionJob` | 21:00 (D-1) | Selecciona la edición de D | UNIQUE(`edition_date`); advisory lock por fecha |
 | 7 | `PublishEditionJob` | 00:00 (D) | Publica D y archiva la anterior **en una transacción** | Índice único parcial "solo una Published" |
 | 8 | `CleanupJob` ✅ M5 | 03:30 (`Scheduler:CleanupCron`) | Purga `source_items` no usados > 30 d, clusters cerrados vacíos, `reading_sessions` > 90 d y refresh tokens caducados hace > 7 d (plazos en `Pipeline:*`) | Natural |
@@ -79,11 +79,13 @@ Horas en zona editorial (`Europe/Madrid`, configurable).
 ### 4.1 Ejecución en clúster (M5, ADR-025)
 
 - Quartz.NET 4 con `AdoJobStore` en PostgreSQL (esquema `quartz`), en clúster: todos los Workers comparten `InstanceName` (`merienel-brief`) y cada uno genera su `InstanceId`. Check-in cada 10 s; si un nodo deja de responder, otro recupera sus disparos (se registran con `trigger = Retry`). Se escala con `docker compose up --scale worker=N`.
-- Los tres jobs son `[DisallowConcurrentExecution]`: en todo el clúster corre como mucho una instancia de cada uno. Fallo de disparo (misfire): `FireAndProceed`, una sola ejecución de recuperación.
+- Todos los jobs (los tres de M5 y los tres de IA de M6) son `[DisallowConcurrentExecution]`: en todo el clúster corre como mucho una instancia de cada uno. Fallo de disparo (misfire): `FireAndProceed`, una sola ejecución de recuperación.
 - Además del cerrojo de Quartz, cada ejecución reserva su fila en `content_generation_runs` con `INSERT … ON CONFLICT DO NOTHING`. Si la clave ya existe, el disparo no hace nada, de modo que un disparo repetido (recuperación, reintento o doble clic en «ejecutar») no duplica trabajo.
 - La API también configura Quartz, pero **nunca arranca el scheduler**: solo encola disparos manuales en el JobStore compartido, que ejecuta un Worker. Si ningún Worker ha registrado aún el job, la API responde 503.
 
-Reintentos: 3 con backoff para errores transitorios (red, 429, 5xx del proveedor); errores de validación no se reintentan (se registran y el artículo pasa a revisión o rechazo).
+Reintentos:
+- Errores transitorios de red, 429 o 5xx del proveedor: los reintenta el SDK de Anthropic. Si persisten, la ejecución se para y el candidato espera a la siguiente.
+- Salida de la IA que no valida: un reintento indicando el problema. Si vuelve a fallar, o si el modelo rechaza, el candidato se descarta con el motivo y no se reintenta solo.
 
 ## 5. Generación de un artículo
 
@@ -93,6 +95,17 @@ Reintentos: 3 con backoff para errores transitorios (red, 429, 5xx del proveedor
 4. **Redacción** (salida estructurada): titular, subtítulo, resumen, secciones, contexto, datos interesantes, preguntas de aprendizaje, usando **solo** los hechos extraídos + contexto general marcado como tal. Estilo de la casa en el prompt de sistema versionado (`prompt_version`).
 5. **Verificación de afirmaciones**: llamada separada con los documentos fuente y **citas** activadas (Citations de la API de Anthropic) para mapear cada afirmación clave del texto final a un pasaje fuente → `article_claims` + `claim_evidence`.
 6. **Evaluación** (§6) y transición de estado.
+
+**Cómo está implementado (M6, ADR-028):**
+- **Dossier.** Hasta 6 entradas de la historia, o la entrada del tema, solo de fuentes con licencia verificada, ordenadas por nivel de fiabilidad. Cada una es un documento `d1…dN` con fuente, fecha, título y el extracto que permita su licencia (`MetadataOnly` ⇒ solo el título). No se lee ninguna página: lo que no está en la entrada no existe para el modelo.
+- **Hechos** (`ExtractFacts`, salida estructurada). Entre 1 y 12 hechos, al menos uno `Key`, cada uno con los documentos que lo respaldan (validado contra los ids del dossier). Se guardan como `article_claims` en estado `Pending`.
+- **Contraste.** No hay paso propio: el prompt de hechos recoge las versiones contradictorias como hechos distintos, y la verificación marca `Contradicted`.
+- **Redacción** (`Draft`, salida estructurada). Solo con la lista de hechos. Produce titular, entradilla, resumen, cuerpo en Markdown (300–650 palabras), contexto, 3–5 datos clave y 1–3 preguntas. Los límites son los del dominio (`AiOutputRules`).
+- **Fuentes.** Solo las entradas citadas por algún hecho, enlazadas con `source_item_id`. La `Primary` es la de mejor nivel y las demás son `Corroborating`. Esas entradas pasan a `Used` y la limpieza ya no las purga.
+- **Guardado.** El artículo se crea en `Discovered` y pasa a `Processing` con `ArticleWorkflow`. Se guarda **antes** de verificar, para que un fallo de la verificación no pierda el borrador.
+- **Verificación** (`VerifyClaims`, citas). Cada afirmación recibe `Supported`, `Partial`, `Unsupported` o `Contradicted`, con sus pasajes en `claim_evidence` (`quote_snippet` solo si la licencia permite extractos; localizador `chars a-b`). Si la verificación falla, las afirmaciones quedan `Pending` y la puerta de afirmaciones clave manda el artículo a revisión.
+- **Tipo de pieza.** Una historia da `News`; una efeméride o un tema de fondo dan `Explainer`. El encargo indica si es actualidad, efeméride (con los años que se cumplen) o divulgación atemporal.
+- **Límites conocidos.** Los extractos de RSS y las entradas de Wikidata (etiqueta y descripción) son breves, así que muchas piezas tendrán pocos hechos. Una redacción que «rellena» con conocimiento general no supera la verificación y va a revisión. Dossiers más ricos (más propiedades CC0 de Wikidata, fuentes de fondo con licencia) son el siguiente paso de calidad.
 
 ## 6. Control de calidad
 
@@ -126,6 +139,32 @@ Umbrales iniciales (configurables, auditados): `≥ 0.85` y sin puertas ⇒ `App
 
 **Calibración:** durante las primeras semanas, la autopublicación de `News` estará **desactivada** (todo a revisión humana) para calibrar umbrales comparando decisiones humanas con las automáticas. Se activa por configuración cuando la concordancia sea aceptable.
 
+**Cómo está implementado (M6):**
+- La decisión la toma `QualityScoring`, determinista y en el dominio, con las medidas que reúne `EvaluationService`:
+  - Afirmaciones y su respaldo.
+  - Fuentes: número de editores distintos y nivel de la primaria.
+  - Legibilidad Fernández-Huerta, normalizada a 0–1 (≤ 30 = 0, ≥ 70 = 1).
+  - Mayor tramo literal y fracción copiada frente a los extractos (tramos de 8 o más palabras).
+  - Similitud del titular y el resumen con lo generado en los últimos 14 días.
+  - Las cinco valoraciones de la IA.
+- Las puertas mandan sobre la puntuación: un rechazo da `Rejected` y cualquier otra puerta da `PendingReview`, sea cual sea la puntuación. También va a revisión si la evaluación con IA no está disponible (rechazo o salida inválida).
+- Tiempo de lectura por tipo, para que una edición quepa en los 600 s del lector:
+
+  | Tipo | Segundos |
+  |---|---|
+  | `News` | 60–240 |
+  | `Explainer` | 90–300 |
+  | `Brief` | 20–90 |
+
+- **`AI:Quality:AutoApprove = false` por defecto:** ninguna pieza se aprueba sola mientras se calibra, aunque supere los umbrales. El motivo queda escrito en la evaluación. Con la opción activa, solo se aprueban solas las piezas que no son `News`, y siempre a través de `ArticleWorkflow`, cuyas puertas de publicación tienen la última palabra:
+  - al menos una fuente;
+  - `News` con fuente primaria;
+  - ninguna afirmación clave sin respaldo.
+- Cada evaluación deja hasta dos registros en `quality_evaluations`:
+  - `Ai`: las valoraciones y notas del modelo, si respondió.
+  - `Rules`: las puntuaciones por criterio, las medidas, la decisión y los motivos.
+- Las transiciones quedan en `editorial_reviews`, con la puntuación y los motivos en las notas.
+
 ## 7. Selección y publicación de la edición
 
 - **Composición objetivo** (configurable): 6–8 piezas; 2–3 `News`, 3–4 `Explainer`, 1 `Brief`; máx. 2 por categoría; diversidad de categorías ≥ 5; tiempo total estimado 10–12 min.
@@ -140,4 +179,4 @@ Umbrales iniciales (configurables, auditados): `≥ 0.85` y sin puertas ⇒ `App
 ## 8. Resiliencia
 
 - Si el proveedor IA está caído: la generación se pospone y reintenta; la edición se cubre con la reserva educativa; la API sigue sirviendo lo publicado.
-- Presupuesto IA diario/mensual (ver `AI_INTEGRATION.md`): al alcanzarse, los jobs de generación se detienen limpiamente y se registra `Skipped` con motivo.
+- Presupuesto IA diario/mensual (ver `AI_INTEGRATION.md`): al alcanzarse, los jobs de generación se detienen limpiamente y se registra `Skipped` con motivo (o `PartiallySucceeded` si ya habían procesado algo). La llamada no hecha queda en `ai_usage_records` con estado `BudgetExceeded`.

@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-_Última actualización: 2026-12-15_
+_Última actualización: 2026-12-16_
 
 | Hito | Estado |
 |---|---|
@@ -9,8 +9,76 @@ _Última actualización: 2026-12-15_
 | M2 — Identidad visual y sistema de diseño | **Completado** y fusionado en `main` (PR #2) |
 | M3 — Autenticación y cuentas | **Completado** y fusionado en `main` (PR #3) |
 | M4 — Lectura y límite de diez minutos | **Completado** y fusionado en `main` (PR #4) |
-| M5 — Quartz, fuentes e ingesta | **Completado en local** (rama `feature/m5-ingesta`), pendiente de revisión y commit del propietario. Criterio «≥ 3 fuentes A» cumplido: EC, Eurostat y Wikidata (ADR-027) |
-| M6 — Generación con IA | Pendiente de aprobación para empezar |
+| M5 — Quartz, fuentes e ingesta | **Completado** y fusionado en `main` (PR #5). Fuentes A: EC, Eurostat y Wikidata (ADR-027) |
+| M6 — Pipeline de IA y calidad editorial | **Completado en local** con `FakeAIProvider` (rama `feature/m6-generacion`), pendiente de revisión y commit del propietario. **Falta la ejecución real controlada**, que necesita presupuesto aprobado y credenciales |
+
+## M6 — Pipeline de IA y calidad editorial (rama `feature/m6-generacion`)
+
+### Implementado y verificado
+- **Dominio:**
+  - `ArticleClaim`/`ClaimEvidence`: estados `Pending/Supported/Partial/Unsupported/Contradicted`. Un «respaldada» sin evidencia pasa a `Unsupported`.
+  - `Article`: origen (historia o tema), versión de prompts, sensibilidad, puntuación y fuentes enlazadas a su entrada.
+  - `ArticleWorkflow` no deja aprobar ni publicar con afirmaciones clave sin respaldo (`unbacked-key-claims`).
+  - Triaje en `StoryCluster` y `TopicBacklogItem`, y próximo aniversario con 29 de febrero.
+  - `QualityScoring`: puertas, pesos, umbrales y rangos de lectura por tipo.
+  - `TextMetrics`: Fernández-Huerta y solapamiento literal.
+  - `QualityEvaluation`, `AiUsageRecord`, y `Slug.FromText`.
+- **Aplicación:**
+  - `IAIProvider` (JSON con esquema y texto con citas) y `IAiUsageLedger`.
+  - `BudgetGuardedAIProvider`: límites diario, mensual, por ejecución y aviso al 80 %.
+  - `AiSchemas`/`AiOutputRules`: esquemas estrictos y reglas del dominio.
+  - `AiCalls`: un reintento ante salida inválida y lectura de veredictos con citas.
+  - Prompts versionados por hash e incrustados (`triage`, `facts`, `draft`, `verify`, `evaluate`), con instrucción anti-inyección.
+  - Servicios `TriageService`, `GenerationService` y `EvaluationService`.
+- **Infraestructura:**
+  - `AnthropicAIProvider` con el SDK oficial 13.21.0, por el endpoint beta, con esfuerzo y `max_tokens` por operación.
+  - Documentos con citas en la verificación y *fallbacks* de rechazo del servidor activados.
+  - Rechazo, truncado y errores del SDK traducidos a resultados tipados.
+  - `AiUsageLedger` en su propio contexto.
+  - `AddAiProvider` con `ValidateOnStart` (solo el Worker), y tres jobs Quartz con cron configurable.
+- **Persistencia:** migración `AiGenerationPipeline`: `article_claims`, `claim_evidence`, `quality_evaluations`, `ai_usage_records`, columnas de triaje, y origen y calidad de los artículos.
+- **Despliegue:** variables `AI_PROVIDER` (`Disabled` por defecto), `ANTHROPIC_API_KEY` y límites de presupuesto en compose y `.env.example`, solo para el Worker.
+- **Documentación:** ADR-028; `AI_INTEGRATION.md` reescrito con el estado real; `CONTENT_PIPELINE.md`, `DATABASE.md`, `SECURITY.md` y `TESTING.md` actualizados.
+
+### Resultados reales de pruebas (2026-12-16)
+- `dotnet build MerienelBrief.slnx -c Release`: 0 advertencias, 0 errores (`TreatWarningsAsErrors`).
+- `dotnet test --solution MerienelBrief.slnx`, dos ejecuciones seguidas: **313 pruebas, 305 correctas, 0 errores y 8 omitidas**.
+  - Las 8 omitidas lo son por diseño: 5 de fuentes en vivo y 3 de IA real.
+  - Dominio: 138 (34 nuevas). Integración: 175.
+  - Las de M6 en integración son 29: pipeline 15, componentes 7, límite de IA y composición del Worker 3, y conjunto de evaluación 4 (1 se ejecuta y 3 se omiten sin `MERIENEL_LIVE_AI`).
+- **Criterio «pipeline completo con `FakeAIProvider`»:** cumplido. `AiPipelineTests` recorre triaje → generación → evaluación sobre PostgreSQL real. Comprueba la trazabilidad afirmación → pasaje → entrada → fuente, el presupuesto (diario y por ejecución), los fallos y los descartes.
+- **Criterio «ningún artículo sin fuentes llega a `Approved`»:** cumplido y probado en tres capas.
+  - Las puertas de `ArticleWorkflow` (de M4 y la nueva de afirmaciones clave).
+  - El rechazo de `QualityScoring` sin fuentes.
+  - Dos pruebas de integración en las que el artículo no se aprueba ni con `AutoApprove` activo, cuando la verificación niega el respaldo o cuando falla.
+  - **Mutación:** quitar la puerta de `ArticleWorkflow` hace fallar su prueba de dominio. Quitar también la de `QualityScoring` hace fallar las dos de integración. Restaurado después.
+- **Criterio «ejecución real controlada con trazabilidad»:** **no ejecutado**. Hace falta la aprobación de presupuesto y credenciales del propietario. La prueba está lista (`LiveAiEvalTests`, coste estimado de menos de 0,5 USD y tope duro de 1 USD).
+- `dotnet list package --vulnerable --include-transitive`: ninguna.
+- gitleaks 8.30.1 sobre `backend/src`, `backend/tests`, `docs`, `deploy/docker-compose.yml` y `deploy/.env.example`: sin hallazgos.
+- `docker compose config` con `.env.example`: las variables de IA del Worker se resuelven (`AI__Provider: Disabled`).
+
+### Problemas encontrados y resueltos
+- Nombres del SDK distintos de lo esperado (`BetaUserMessageParam`, `Effort.Xhigh`, `ApiEnum` en `Anthropic.Core`): comprobados compilando contra el paquete.
+- La migración generaba `triage_status DEFAULT ''`, que viola su CHECK: corregido a `'Pending'`.
+- El registro de uso de la verificación apuntaba a un artículo aún sin guardar (FK): el artículo se guarda antes de verificar.
+- Si el presupuesto cortaba la verificación, la ejecución contaba 0 artículos creados: se separan el resultado y la parada.
+- La prueba de clúster de M5 fallaba porque sus nodos no registraban el proveedor de IA que ahora necesita el pipeline: se añade `AddAiProvider` como en el Worker.
+- Además, una prueba nueva comprueba que la composición del Worker se construye con validación de DI.
+- Una ejecución que solo encontraba el presupuesto agotado terminaba `Failed`. `CONTENT_PIPELINE.md` §8 pide `Skipped` con motivo: corregido y probado.
+
+### Pendiente / no verificado
+- **Ejecución real con la API de Anthropic** (criterio de aceptación de M6): pendiente de aprobación de presupuesto y credenciales.
+- Conjunto de evaluación de unos 50 dossiers reales revisados por personas: necesario antes de activar `AutoApprove`. Hoy hay 3 casos.
+- Message Batches, prompt caching y un cortacircuitos entre ejecuciones (M8).
+- Aviso de presupuesto en el panel de administración (M7); hoy solo va al log.
+- Sigue lo pendiente de M5: outbox del correo, anonimizar el actor de `audit_logs`, salud del Worker y el aviso de `data_protection_keys`.
+
+### Riesgos
+- **Dossiers breves:** los extractos de RSS y las etiquetas y descripciones de Wikidata, sin scraping, dan pocos hechos. Muchas piezas pueden quedar cortas para su rango de lectura o ir a revisión por afirmaciones sin respaldo. Enriquecer el dossier con fuentes licenciadas es la mejora prioritaria.
+- Un tema sin entrada de fuente no se genera.
+- El presupuesto es un límite blando por llamada (una llamada puede rebasarlo como mucho en su coste) y se cuenta en días UTC.
+- Con `AutoApprove=false`, nada llega a `Approved` sin un editor. El panel de revisión llega en M7, así que hasta entonces no habrá ediciones automáticas con contenido generado.
+- Las fuentes A están sobre todo en inglés: la calidad de la redacción en español solo se sabrá con la ejecución real.
 
 ## M5 — Quartz, fuentes e ingesta (rama `feature/m5-ingesta`)
 
@@ -67,7 +135,7 @@ _Última actualización: 2026-12-15_
 - **Edición de demostración:** 6 artículos en español con fuentes reales (`Seed/dev-edition.json`), publicados por `ArticleWorkflow` y `EditionPublisher` con `--seed-dev-edition` (rechazado en Production con código 2, comprobado). En Docker la ejecuta el migrador del overlay de desarrollo/E2E (ADR-024).
 - **Frontend:** `/hoy` (portada con fecha, nº de edición, pieza principal, rejilla, filtro por categoría que solo cambia la vista, marca de leído, estado vacío), `/hoy/:slug` (Markdown restringido sin `innerHTML`, contexto, datos, fuentes, preguntas con primera respuesta, guardar, siguiente pieza, banda «Estás leyendo en otro lugar · Leer aquí»), `/cierre`, `/biblioteca` (historial y guardados). Temporizador en la cabecera (`role="timer"`, anuncios a 5 min, 1 min y al agotar), navegación de lector, guard que lleva a `/cierre` con el tiempo agotado y redirección a `/hoy` tras entrar. Sesión de lectura: latido cada 15 s solo con la pestaña visible, con foco e interacción en los últimos 60 s; pausa al dejar de estarlo y con `fetch keepalive` al cerrar; latido inmediato al volver.
 
-### Resultados reales de pruebas (2026-12-15; Wikidata, 2026-12-16)
+### Resultados reales de pruebas (2026-12-15)
 - `dotnet build -c Release`: 0 advertencias, 0 errores (`TreatWarningsAsErrors`).
 - `dotnet test --solution MerienelBrief.slnx`: **141/141** (dominio 74, integración 67) en 3 ejecuciones seguidas. Pruebas críticas 1–8 de `TESTING.md` §2 en verde, incluida la de 50 latidos concurrentes.
 - Frontend: `ng test` **34/34**; `ng build` sin errores; Playwright **67/67** en 3 ejecuciones completas (9 nuevas de lectura: portada, consumo, pausa por pestaña oculta / sin foco / 60 s sin interacción = prueba crítica 9, segunda pestaña con relevo, agotamiento y cierre, axe y desbordamiento a 360 y 1280 px en claro y oscuro); contraste 76/76; Prettier sin cambios pendientes.
@@ -91,7 +159,6 @@ _Última actualización: 2026-12-15_
 - Revisión visual en dispositivos reales (solo navegador headless).
 
 ### Riesgos
-- Wikidata: los hechos con fecha registrada en calendario juliano no aparecen en ningún día (se prefiere perderlos a fecharlos mal), y entre los resultados hay temas que no encajan con la línea editorial (sucesos violentos, finales deportivas, páginas «Anexo:») que el triaje de M6 y M7 tendrá que filtrar. WDQS v1 se retira en junio de 2027; ya se usa v2.
 - La sesión activa se decide por latidos: si una pestaña en segundo plano sigue latiendo por un navegador que no informa bien de la visibilidad, la otra verá «Leer aquí». El botón lo resuelve.
 - El texto ya descargado puede conservarse tras agotar el tiempo (riesgo aceptado, SECURITY.md).
 - Los artículos de demostración no deben llegar a producción: lo impide la comprobación de entorno y el comando solo existe en el overlay de desarrollo.
@@ -107,7 +174,7 @@ _Última actualización: 2026-12-15_
 - **Frontend:** `AuthService` (token solo en memoria, recuperación de sesión al arrancar sin bloquear el pintado, refresh de uno en uno con Web Locks entre pestañas, renovación 1 min antes de caducar, cierre de sesión propagado a otras pestañas), interceptor (Bearer + un reintento tras 401), guards, `safeReturnUrl` contra redirecciones abiertas. Páginas `/registro`, `/entrar`, `/verificar-email`, `/recuperar-contrasena`, `/restablecer-contrasena` y `/perfil` (datos y zona horaria, preferencias de lectura aplicadas al instante, cambio de contraseña, descarga de datos, borrado de cuenta). Todas solo en cliente y con `robots: noindex`. Cabecera con «Entrar» / «Tu cuenta»; en móvil estrecho la navegación pasa a su propia fila.
 - **Stack:** variables `PUBLIC_BASE_URL`, `JWT_SIGNING_KEY`, `SMTP_*` e `INTERNAL_SUBNET` en compose y `.env.example`; `deploy/docker-compose.mailpit.yml` para desarrollo/E2E; Caddy añade HSTS y `Cross-Origin-Opener-Policy`. CI: el job `docker` levanta el stack con secretos de un solo uso y ejecuta la E2E de extremo a extremo.
 
-### Resultados reales de pruebas (2026-12-15; Wikidata, 2026-12-16)
+### Resultados reales de pruebas (2026-12-15)
 - `dotnet test` (Release): **78/78 correctas** (Domain 33, integración 45 contra PostgreSQL real con Testcontainers), tres ejecuciones seguidas sin fallos intermitentes. Incluye el recorrido de **todos** los endpoints (deny-by-default + lista blanca exacta de 12 públicos), 8 refresh concurrentes con el mismo token (rota exactamente uno), reutilización y carrera entre pestañas, y el test de coherencia del modelo EF con las migraciones.
 - `dotnet list package --vulnerable --include-transitive`: ningún paquete vulnerable (se fijó `Microsoft.Bcl.Cryptography` 10.0.16 por GHSA-jhxf-6qff-p2jg, que llegaba vía `Microsoft.IdentityModel` 8.19.2).
 - `npm test`: **30/30 correctas** (nuevas: sesión, refresh compartido, reintento tras 401, `whenReady`, redirecciones seguras).
@@ -131,7 +198,6 @@ _Última actualización: 2026-12-15_
 - La E2E del stack en GitHub Actions se ha preparado pero aún no se ha ejecutado allí (se verá en la PR).
 
 ### Riesgos
-- Wikidata: los hechos con fecha registrada en calendario juliano no aparecen en ningún día (se prefiere perderlos a fecharlos mal), y entre los resultados hay temas que no encajan con la línea editorial (sucesos violentos, finales deportivas, páginas «Anexo:») que el triaje de M6 y M7 tendrá que filtrar. WDQS v1 se retira en junio de 2027; ya se usa v2.
 - Cola de correo en memoria: si la API se reinicia con mensajes pendientes, se pierden (ADR-022); pasará a outbox persistente con Quartz (M5).
 - Claves de Data Protection sin cifrar en reposo (dependen de la protección de la BD).
 - Margen de 30 s ante reutilización de un refresh rotado (ADR-021): reduce falsos positivos entre pestañas a cambio de no revocar en esa ventana.
@@ -149,7 +215,7 @@ _Última actualización: 2026-12-15_
 - **Caddy:** `try_files {path} {path}/index.html /index.csr.html`; corregida la caché de ficheros con hash; caché para fuentes y marca; `no-cache` para HTML y `theme-init.js`. `robots.txt`.
 - **CI:** contraste + E2E (Playwright, Chromium) en el job de frontend, con informe como artefacto si falla.
 
-### Resultados reales de pruebas (2026-12-15; Wikidata, 2026-12-16)
+### Resultados reales de pruebas (2026-12-15)
 - `npm test`: **19/19 correctas** (8 archivos).
 - `npm run e2e`: **37/37 correctas**: 4 páginas × 4 anchos (360/768/1280/1920) × 2 temas sin violaciones axe `serious`/`critical` (WCAG 2.2 AA) ni desbordamiento horizontal ni errores de consola bajo la CSP de producción; prerender verificado sin JavaScript; títulos, tema persistente, salto al contenido y 404.
 - `npm run check:contrast`: 76/76 combinaciones ≥ 4.5:1.
@@ -168,7 +234,6 @@ _Última actualización: 2026-12-15_
 - Lighthouse no está en el CI (ejecución manual documentada en `docs/TESTING.md`).
 
 ### Riesgos
-- Wikidata: los hechos con fecha registrada en calendario juliano no aparecen en ningún día (se prefiere perderlos a fecharlos mal), y entre los resultados hay temas que no encajan con la línea editorial (sucesos violentos, finales deportivas, páginas «Anexo:») que el triaje de M6 y M7 tendrá que filtrar. WDQS v1 se retira en junio de 2027; ya se usa v2.
 - `npm` avisa de 4 dependencias con scripts de instalación sin aprobar (`esbuild`, `lmdb`, `msgpackr-extract`, `@parcel/watcher`), todas de la cadena de build de Angular; el build funciona. Conviene decidir la política `allowScripts` del proyecto.
 - Las piezas de muestra de la landing son texto fijo comprobado a mano; se sustituirán por contenido real cuando exista la primera edición.
 
@@ -185,7 +250,7 @@ _Última actualización: 2026-12-15_
 - Docker: imagen backend multi-etapa (targets `api`/`worker`, Debian con ICU/tzdata, usuario no root, healthcheck), imagen web (build Node 26 → Caddy 2.11) con cabeceras de seguridad y CSP, Compose del stack (postgres → migrator → api → web) y Compose de desarrollo (PostgreSQL + Mailpit). Logs con rotación.
 - CI (`.github/workflows/ci.yml`): build y tests .NET, paquetes vulnerables, formato/tests/build/audit del frontend, build de las 3 imágenes, gitleaks sobre el historial.
 
-### Resultados reales de pruebas (2026-12-15; Wikidata, 2026-12-16)
+### Resultados reales de pruebas (2026-12-15)
 - Backend `dotnet test --solution MerienelBrief.slnx` (Debug y Release): **30/30 correctas** (Domain 18, integración 12 con PostgreSQL 17 en Testcontainers), ~34 s.
 - Frontend `npm test`: **4/4 correctas** (3 archivos). `ng build` producción sin avisos; 227 kB brutos / 63 kB transferidos.
 - Stack Docker desde BD vacía: migrator aplica migraciones y termina; `api` healthy; vía Caddy (`localhost:8080`): `/health/live` 200, `/api/v1/categories` 200 con 12 categorías, `/` 200, fallback SPA 200, cabeceras CSP/nosniff/referrer presentes; consola del navegador sin errores.

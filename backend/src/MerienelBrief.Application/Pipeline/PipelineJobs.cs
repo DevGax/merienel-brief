@@ -10,6 +10,9 @@ public static class PipelineJobs
         ["ingest"] = JobKind.Ingest,
         ["cluster"] = JobKind.Cluster,
         ["cleanup"] = JobKind.Cleanup,
+        ["triage"] = JobKind.Triage,
+        ["generate"] = JobKind.Generate,
+        ["evaluate"] = JobKind.Evaluate,
     };
 
     public static string KeyOf(JobKind kind) => ByKey.Single(p => p.Value == kind).Key;
