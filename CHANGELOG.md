@@ -5,6 +5,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Añadido
+- 2026-12-17 — `docs/MANUAL.md`: cómo ejecutar la aplicación (demo completa con IA guionizada, demo de lectura, desarrollo), las pruebas automáticas y 30 pruebas manuales con su resultado esperado.
 - 2026-12-17 — **M9 Producción:**
   - Overlay `deploy/docker-compose.prod.yml`: Production, Caddy con TLS automático (`SITE_ADDRESS`, `ACME_EMAIL`), puertos 80/443/443-udp y límites de memoria.
   - Servicio `backup`: `pg_dump` diario con SHA-256, retención y prueba de restauración de cada copia. Además, `restore.sh` y la prueba de recuperación completa `test-backup-restore.sh`, que corre en CI.

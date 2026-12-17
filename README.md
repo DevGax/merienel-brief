@@ -19,6 +19,8 @@ docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/doc
 
 Abre http://localhost:8080. El servicio `migrator` aplica las migraciones y termina; después arrancan `api` y `web` (Caddy). Con `docker-compose.mailpit.yml`, los correos (verificación, contraseña) se ven en http://localhost:8025 y no salen a Internet; en producción se omite y se configuran `SMTP_*` reales.
 
+**Manual de ejecución y pruebas** (demo completa sin coste de IA, pruebas automáticas y lista de pruebas manuales): [docs/MANUAL.md](docs/MANUAL.md).
+
 **Producción** (servidor propio con dominio, TLS automático y copias diarias): [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Desarrollo local

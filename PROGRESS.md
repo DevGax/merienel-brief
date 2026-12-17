@@ -13,9 +13,14 @@ _Última actualización: 2026-12-17_
 | M6 — Pipeline de IA y calidad editorial | **Completado** y fusionado en `main` (PR #6) con `FakeAIProvider`. **La ejecución real controlada queda aplazada** por decisión del propietario (coste) |
 | M7 — Ediciones diarias y administración editorial | **Completado** y fusionado en `main` (PR #7) |
 | M8 — Archivo, búsqueda y pulido de experiencia | **Completado** y fusionado en `main` (PR #8) |
-| M9 — Producción | **Completado en local** (rama `feature/m9-produccion`), pendiente de revisión y commit del propietario |
+| M9 — Producción | **Completado** y fusionado en `main` (commit `cd26247` y PR #9 con las correcciones de CI: imágenes web y PostgreSQL sin CVE altas, E2E de ajustes estable). CI en verde |
 
-## M9 — Producción (rama `feature/m9-produccion`)
+## Después de M9
+
+- 2026-12-17 — `docs/MANUAL.md`: manual de ejecución y pruebas. La preparación del entorno de la demo y su `docker compose config` se han comprobado en local; el stack que levanta es el mismo de la E2E del CI (en verde), con otro nombre, puertos y subred.
+- Pendiente de decisión del propietario: proveedor de IA sin coste o de coste mínimo, hallazgos A1–A4 de `SECURITY_REVIEW.md` y purga de `daily_usage`. El despliegue real, al final.
+
+## M9 — Producción
 
 ### Implementado y verificado
 - **Despliegue de producción** (ADR-033):
