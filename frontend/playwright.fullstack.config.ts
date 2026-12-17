@@ -2,11 +2,14 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * E2E de extremo a extremo contra el stack real de Docker (Caddy + API + PostgreSQL + Mailpit).
- * Requiere el stack levantado con deploy/docker-compose.mailpit.yml (ver docs/TESTING.md).
+ * Requiere el stack recién levantado con deploy/docker-compose.mailpit.yml y docker-compose.e2e.yml
+ * (ver docs/TESTING.md).
  */
 export default defineConfig({
   testDir: './e2e-fullstack',
   fullyParallel: false,
+  // Un solo worker y en orden: el flujo del pipeline publica la edición de hoy y archiva la sembrada.
+  workers: 1,
   forbidOnly: !!process.env['CI'],
   retries: 0,
   reporter: process.env['CI']

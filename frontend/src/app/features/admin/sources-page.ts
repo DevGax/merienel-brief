@@ -15,7 +15,7 @@ import { AdminSourceEntry, dateTime } from './admin.models';
     @if (failed()) {
       <p role="alert">No se han podido cargar las fuentes.</p>
     } @else {
-      <div class="table-scroll">
+      <div class="table-scroll" role="region" aria-label="Tabla de fuentes" tabindex="0">
         <table class="desk-table">
           <thead>
             <tr>

@@ -54,12 +54,14 @@ public interface IAiUsageLedger            // ai_usage_records, en su propio con
 - **Credenciales:** `AI__Anthropic__ApiKey`, o `ANTHROPIC_API_KEY`, o el perfil de `ant auth login`, que el SDK resuelve solo si no hay clave explícita.
 - **Sin streaming:** el `max_tokens` mayor es 16 000 y el *timeout* del cliente es de 300 s. Si la redacción crece, se pasará a `CreateStreaming`.
 - **Sin prompt caching de momento:** los prompts de sistema (≈ 400–700 tokens) están por debajo del mínimo cacheable del modelo, y una escritura en caché cuesta un 25 % más que la entrada normal. Se activará cuando haya un prefijo largo y estable que se repita, como una guía de estilo extensa o los documentos de un artículo entre llamadas.
-- **Message Batches API** (50 % del coste): queda para cuando la versión síncrona esté medida con datos reales (M8).
+- **Message Batches API** (50 % del coste): queda para cuando la versión síncrona esté medida con datos reales (pendiente, sin hito asignado).
 
 ## 3. Configuración
 
 ```
-AI__Provider=Disabled|Anthropic         # Disabled por defecto: el Worker no llama a nadie
+AI__Provider=Disabled|Anthropic|Scripted  # Disabled por defecto: el Worker no llama a nadie.
+                                          # Scripted: respuestas guionizadas sin red ni coste, solo
+                                          # desarrollo/E2E; en Production el Worker no arranca (ADR-030)
 AI__Anthropic__ApiKey=                  # o ANTHROPIC_API_KEY; nunca en el repositorio
 AI__Anthropic__UseRefusalFallbacks=true
 AI__Anthropic__TimeoutSeconds=300
@@ -95,7 +97,7 @@ En Compose: `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_BUDGET_DAILY_USD`, `AI_BUDGE
 - El límite significa «no empezar otra llamada». Una llamada en curso puede rebasarlo como mucho en su propio coste, que está acotado por `max_tokens`.
 - Aviso en el log al cruzar `AlertAt` del presupuesto. El aviso visible en el panel llega con la administración (M7).
 - Si el modelo rechaza o la salida es inválida tras el reintento, el candidato se **descarta**, con el motivo guardado, para no gastar en bucle. Un fallo transitorio lo deja como estaba.
-- El paro de la ejecución ante fallos transitorios, de cuota o de presupuesto hace de cortacircuitos por ejecución. Un cortacircuitos temporal entre ejecuciones queda pendiente (M8).
+- El paro de la ejecución ante fallos transitorios, de cuota o de presupuesto hace de cortacircuitos por ejecución. Un cortacircuitos temporal entre ejecuciones queda pendiente (sin hito asignado).
 - Ninguna llamada a IA desde la API: solo el Worker registra el proveedor (`AddAiProvider`), y una prueba lo comprueba. Las acciones de administración solo encolan jobs.
 
 ## 5. Prompts
@@ -140,4 +142,5 @@ En Compose: `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_BUDGET_DAILY_USD`, `AI_BUDGE
 ## 8. Credenciales y pruebas
 
 - La clave se proporciona por variable de entorno (`AI__Anthropic__ApiKey` o `ANTHROPIC_API_KEY`), user-secrets o Docker secrets; nunca en el repositorio. En una máquina de desarrollo basta `ant auth login`.
-- Las pruebas usan `FakeAIProvider`, determinista y detrás del decorador de presupuesto real. Solo `LiveAiEvalTests` llama a la API, a mano y con presupuesto aprobado.
+- Las pruebas usan `FakeAIProvider`, determinista y detrás del decorador de presupuesto real. Sus respuestas por defecto son las de `ScriptedAIProvider`, y además permite forzar fallos y salidas por operación. Solo `LiveAiEvalTests` llama a la API, a mano y con presupuesto aprobado.
+- `ScriptedAIProvider` (M8) es el proveedor `Scripted`. Hace un triaje con relevancia fija y secciones en rotación, hechos y borrador sacados del propio dossier, verificación con citas literales y evaluación alta. Lo usa la E2E del stack completo (flujo 13, `deploy/docker-compose.e2e.yml`) y sirve para desarrollar sin clave. No mide calidad: para eso está `LiveAiEvalTests`.

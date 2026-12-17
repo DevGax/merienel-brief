@@ -5,8 +5,14 @@
     }
     @case ('empty') {
       <section class="notice">
-        <h1>Todavía no hay edición</h1>
-        <p>La edición de hoy aún no se ha publicado. Vuelve un poco más tarde.</p>
+        @if (fecha()) {
+          <h1>Esa edición no está en el archivo</h1>
+          <p><a routerLink="/archivo">Ver todas las ediciones anteriores</a></p>
+        } @else {
+          <h1>Todavía no hay edición</h1>
+          <p>La edición de hoy aún no se ha publicado. Vuelve un poco más tarde.</p>
+          <p>Mientras tanto, puedes repasar <a routerLink="/archivo">el archivo</a>.</p>
+        }
       </section>
     }
     @case ('error') {
@@ -18,14 +24,23 @@
     @case ('ready') {
       @if (edition(); as e) {
         <header class="masthead">
+          @if (fecha()) {
+            <p class="back"><a routerLink="/archivo">← Archivo</a></p>
+          }
           <p class="dateline">{{ dateline() }} · Edición nº {{ e.number }}</p>
           <h1>{{ e.title }}</h1>
           @if (e.editorNote) {
             <p class="note">{{ e.editorNote }}</p>
           }
           <p class="meta">
-            {{ e.articles.length }} piezas · unos {{ totalMinutes() }} min en total · elige cómo
-            gastar tus diez minutos
+            {{ e.articles.length }} piezas · unos {{ totalMinutes() }} min en total ·
+            @if (!fecha()) {
+              elige cómo gastar tus diez minutos
+            } @else if (policy() === 'unlimited') {
+              el archivo se lee sin límite de tiempo
+            } @else {
+              leer el archivo descuenta de tus diez minutos de hoy
+            }
             @if (readCount() > 0) {
               · {{ readCount() }} leída{{ readCount() === 1 ? '' : 's' }}
             }
@@ -58,7 +73,7 @@
             <mb-story-card
               [story]="card(lead)"
               variant="lead"
-              [link]="'/hoy/' + lead.slug"
+              [link]="base() + '/' + lead.slug"
               [read]="lead.read"
             />
           </section>
@@ -70,14 +85,16 @@
               [story]="card(item)"
               [variant]="item.slot === 'brief' ? 'side' : 'grid'"
               [label]="item.slot === 'brief' ? 'Dato del día' : undefined"
-              [link]="'/hoy/' + item.slug"
+              [link]="base() + '/' + item.slug"
               [read]="item.read"
             />
           }
         </section>
 
         <p class="aside">
-          ¿Buscas algo que guardaste? Está en tu <a routerLink="/biblioteca">biblioteca</a>.
+          ¿Buscas algo que guardaste? Está en tu <a routerLink="/biblioteca">biblioteca</a>. Las
+          ediciones anteriores están en <a routerLink="/archivo">el archivo</a> y puedes
+          <a routerLink="/buscar">buscar</a> cualquier pieza publicada.
         </p>
       }
     }

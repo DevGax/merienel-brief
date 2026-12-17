@@ -223,11 +223,23 @@ export interface GenerationSettings {
   minRelevance: number;
 }
 
+/** Política de lectura del archivo (ADR-005, ADR-030). */
+export interface ArchiveSettings {
+  readingPolicy: 'sharedDailyBudget' | 'unlimited';
+}
+
+export interface TriggerResult {
+  jobKey: string;
+  requestId: string;
+  accepted: boolean;
+}
+
 export interface EditorialSettingsValues {
   composition: CompositionRules;
   quality: QualitySettings;
   budget: BudgetSettings;
   generation: GenerationSettings;
+  archive: ArchiveSettings;
 }
 
 export interface AdminSettings {

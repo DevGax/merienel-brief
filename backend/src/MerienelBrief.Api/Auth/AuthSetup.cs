@@ -18,6 +18,7 @@ internal static class AuthSetup
     public const string AuthSessionLimit = "auth-session";
     public const string ReadingLimit = "reading";
     public const string AdminLimit = "admin";
+    public const string SearchLimit = "search";
     public const string RequireReader = nameof(RequireReader);
 
     public static IServiceCollection AddMerienelAuth(this IServiceCollection services, IConfiguration configuration)
@@ -54,12 +55,14 @@ internal static class AuthSetup
         var sessionPermits = limits.GetValue("AuthSessionPermitsPerMinute", 60);
         var readingPermits = limits.GetValue("ReadingPermitsPerMinute", 60);
         var adminPermits = limits.GetValue("AdminPermitsPerMinute", 60);
+        var searchPermits = limits.GetValue("SearchPermitsPerMinute", 30);
         services.AddRateLimiter(options =>
         {
             options.AddPolicy(AuthStrictLimit, ctx => PerClientIp(ctx, strictPermits));
             options.AddPolicy(AuthSessionLimit, ctx => PerClientIp(ctx, sessionPermits));
             options.AddPolicy(ReadingLimit, ctx => PerUser(ctx, readingPermits));
             options.AddPolicy(AdminLimit, ctx => PerUser(ctx, adminPermits));
+            options.AddPolicy(SearchLimit, ctx => PerUser(ctx, searchPermits));
             options.OnRejected = async (ctx, cancellationToken) =>
             {
                 var response = ctx.HttpContext.Response;

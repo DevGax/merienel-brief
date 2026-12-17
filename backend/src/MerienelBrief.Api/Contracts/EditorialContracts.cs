@@ -90,6 +90,7 @@ internal sealed class UpdateSettingsRequestValidator : AbstractValidator<UpdateS
         RuleFor(r => r.Values.Quality).NotNull().When(r => r.Values is not null).WithMessage("Faltan los umbrales de calidad.");
         RuleFor(r => r.Values.Budget).NotNull().When(r => r.Values is not null).WithMessage("Falta el presupuesto.");
         RuleFor(r => r.Values.Generation).NotNull().When(r => r.Values is not null).WithMessage("Falta la generación.");
+        RuleFor(r => r.Values.Archive).NotNull().When(r => r.Values is not null).WithMessage("Falta la política del archivo.");
         RuleFor(r => r.Version).GreaterThanOrEqualTo(0).WithMessage("Versión no válida.");
     }
 }

@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-_Última actualización: 2026-12-16_
+_Última actualización: 2026-12-17_
 
 | Hito | Estado |
 |---|---|
@@ -11,7 +11,86 @@ _Última actualización: 2026-12-16_
 | M4 — Lectura y límite de diez minutos | **Completado** y fusionado en `main` (PR #4) |
 | M5 — Quartz, fuentes e ingesta | **Completado** y fusionado en `main` (PR #5). Fuentes A: EC, Eurostat y Wikidata (ADR-027) |
 | M6 — Pipeline de IA y calidad editorial | **Completado** y fusionado en `main` (PR #6) con `FakeAIProvider`. **La ejecución real controlada queda aplazada** por decisión del propietario (coste) |
-| M7 — Ediciones diarias y administración editorial | **Completado en local** (rama `feature/m7-revision-editorial`), pendiente de revisión y commit del propietario |
+| M7 — Ediciones diarias y administración editorial | **Completado** y fusionado en `main` (PR #7) |
+| M8 — Archivo, búsqueda y pulido de experiencia | **Completado en local** (rama `feature/m8-archivo-busqueda`), pendiente de revisión y commit del propietario |
+
+## M8 — Archivo, búsqueda y pulido de experiencia (rama `feature/m8-archivo-busqueda`)
+
+### Implementado y verificado
+- **Archivo:**
+  - Política `sharedDailyBudget` | `unlimited` en los ajustes editoriales (auditada; por defecto `Archive:ReadingPolicy`).
+  - API `GET /archive/editions`, `/archive/editions/{date}` y `/archive/articles/{slug}`.
+  - Sesiones `Archive` que descuentan del mismo presupuesto, o lectura sin reloj con `unlimited`.
+  - Pantallas `/archivo`, `/archivo/:fecha` y `/archivo/:fecha/:slug`.
+  - Biblioteca y cierre enlazan al archivo.
+- **Búsqueda:**
+  - Texto completo en español con raíces y sin tildes: `search_vector` generada, GIN, `unaccent`.
+  - `GET /search` con límite por usuario.
+  - Pantalla `/buscar` con la consulta en la URL.
+- **Flujo 13 de extremo a extremo:**
+  - Proveedor `Scripted` (sin red ni coste; prohibido en Production).
+  - Semillas `--seed-dev-pipeline` y `DevSeed:EditionDaysAgo`.
+  - Botón «Ejecutar ahora» para Admin en *Ejecuciones*.
+  - `deploy/docker-compose.e2e.yml` y `e2e-fullstack/pipeline-flow.spec.ts`. En CI, Admin con contraseña aleatoria de un solo uso.
+- **Accesibilidad, diseño adaptable y modo oscuro:**
+  - Matriz E2E de todas las pantallas del lector y de la mesa a 4 anchos y 2 temas.
+  - Corregidos: la cabecera a 768 px, la mesa a 360 px y las tablas desplazables sin acceso por teclado.
+- **Rendimiento:**
+  - Proyecto Playwright `rendimiento` (Slow 4G + CPU 4×).
+  - Precarga solo de Newsreader.
+  - El guard de lectura adelanta el código y los datos de la ruta.
+- **Documentación:**
+  - ADR-030.
+  - `API.md`, `DATABASE.md`, `AI_INTEGRATION.md`, `CONTENT_PIPELINE.md`, `PRODUCT.md`, `SECURITY.md`, `TESTING.md` (tabla de los 13 flujos) y `UX_UI.md` actualizados.
+
+### Resultados reales de pruebas (2026-12-17)
+- `dotnet build MerienelBrief.slnx -c Release`: 0 errores.
+- `dotnet test --solution MerienelBrief.slnx -c Release`: **372 pruebas, 364 correctas, 0 errores, 8 omitidas** (por diseño: fuentes en vivo e IA real).
+  - Integración: 217, de ellas 9 nuevas (archivo, búsqueda, semilla → pipeline → publicación, y proveedor guionizado).
+- Frontend:
+  - `npm test`: 53/53 (16 ficheros).
+  - `ng build`: inicial 352,33 kB (95,71 kB transferidos), sin avisos.
+  - `npx playwright test`: **225/225**.
+    - 221 funcionales, de ellas 144 de la matriz y 10 del archivo y la búsqueda.
+    - 4 de rendimiento.
+  - `check:contrast` correcto.
+  - Prettier sin cambios (`--end-of-line auto` en Windows).
+  - `npm audit --omit=dev`: 0 vulnerabilidades.
+  - `dotnet list package --vulnerable`: ninguno.
+- **Stack completo** en un proyecto Docker aislado: `npm run e2e:fullstack` **3/3**.
+  - Registro → correo → acceso.
+  - Cabeceras de seguridad.
+  - Flujo 13: triaje → generación → evaluación → publicación desde la interfaz, con la edición de ayer en el archivo y la búsqueda encontrando la pieza nueva.
+- **Presupuesto de rendimiento** (3 ejecuciones aisladas):
+
+  | Medida | Resultado |
+  |---|---|
+  | LCP de `/` | 860–904 ms |
+  | LCP de `/hoy` | 2316–2432 ms |
+  | LCP de un artículo | 2280–2384 ms |
+  | JS de `/hoy` | 114 kB gzip (límite 200 kB) |
+
+### Problemas encontrados y resueltos
+- **Error real anterior a M8:** en carga en frío, el guard de lectura pedía `/reading/status` antes de restaurar la sesión, recibía 401 y dejaba pasar sin comprobar el agotamiento. Ahora espera a la sesión.
+- **Proveedor guionizado:**
+  - Todos los temas caían en la misma sección: las secciones ahora rotan.
+  - Los borradores eran idénticos y la evaluación los marcaba como duplicados: titular y resumen dependen ahora del documento.
+- `DevPipelineSeeder` necesita `UserManager`, que el Worker no registra: se registra con las cuentas, solo en la API.
+- **Prueba de M7 dependiente del orden:** `Eight_simultaneous_publications…` contaba una fila de auditoría de otra prueba de su clase (la auditoría no se borra) y fallaba solo en Release. Ahora cuenta solo las filas creadas durante la prueba, con la misma exigencia.
+- **LCP de `/hoy`** en 2,7 s:
+  - Quitar la precarga de Inter lo bajó a 2,45 s.
+  - Adelantar código y datos desde el guard, a 2,3–2,4 s.
+  - Se probó `font-display: optional` en la itálica: sin mejora, revertido.
+
+### Pendiente / no verificado
+- gitleaks no está instalado en local: lo ejecuta CI. Revisión manual de los ficheros cambiados sin hallazgos.
+- Lighthouse a mano contra el stack de Docker: no ejecutado en M8. El presupuesto se mide con Playwright.
+- Ejecución real de M6 con la API de Anthropic: sigue aplazada.
+
+### Riesgos
+- El LCP de `/hoy` tiene poco margen (70–180 ms) y la API simulada responde al instante: puede fallar de forma intermitente en un runner de CI más lento. Siguiente palanca: subconjuntos de las fuentes.
+- La búsqueda solo entiende español.
+- La E2E del pipeline necesita un stack recién creado: consume las efemérides de hoy y publica la edición.
 
 ## M7 — Ediciones diarias y administración editorial (rama `feature/m7-revision-editorial`)
 

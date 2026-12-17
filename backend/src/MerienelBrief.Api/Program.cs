@@ -35,6 +35,7 @@ try
 
     var migrate = args.Contains("--migrate", StringComparer.Ordinal);
     var seed = args.Contains("--seed-dev-edition", StringComparer.Ordinal);
+    var seedPipeline = args.Contains("--seed-dev-pipeline", StringComparer.Ordinal);
 
     if (migrate)
     {
@@ -44,25 +45,43 @@ try
         Log.Information("Aplicando migraciones de base de datos…");
         await db.Database.MigrateAsync();
         Log.Information("Migraciones aplicadas");
-        if (!seed)
+        if (!seed && !seedPipeline)
         {
             return 0;
         }
     }
 
-    if (seed)
+    if (seed || seedPipeline)
     {
-        // Edición de demostración (docs/ROADMAP.md, M4): solo desarrollo y pruebas, nunca producción.
+        // Semillas de desarrollo y E2E (docs/ROADMAP.md, M4 y M8): nunca en producción.
         if (app.Environment.IsProduction())
         {
-            Log.Error("--seed-dev-edition está prohibido en producción");
+            Log.Error("--seed-dev-edition y --seed-dev-pipeline están prohibidos en producción");
             return 2;
         }
 
         await using var scope = app.Services.CreateAsyncScope();
-        var editionDate = scope.ServiceProvider.GetRequiredService<IEditorialCalendar>().Today();
-        await scope.ServiceProvider.GetRequiredService<DevEditionSeeder>().SeedAsync(editionDate, CancellationToken.None);
-        Log.Information("Edición de demostración lista para {EditionDate}", editionDate);
+        var today = scope.ServiceProvider.GetRequiredService<IEditorialCalendar>().Today();
+        if (seed)
+        {
+            // DevSeed:EditionDaysAgo (0 por defecto): la E2E del flujo 13 la siembra ayer para publicar hoy una nueva.
+            var editionDate = today.AddDays(-Math.Clamp(app.Configuration.GetValue("DevSeed:EditionDaysAgo", 0), 0, 30));
+            await scope.ServiceProvider.GetRequiredService<DevEditionSeeder>().SeedAsync(editionDate, CancellationToken.None);
+            Log.Information("Edición de demostración lista para {EditionDate}", editionDate);
+        }
+
+        if (seedPipeline)
+        {
+            var seeder = scope.ServiceProvider.GetRequiredService<DevPipelineSeeder>();
+            await seeder.SeedTopicsAsync(today, CancellationToken.None);
+            var adminEmail = app.Configuration["DevSeed:AdminEmail"];
+            var adminPassword = app.Configuration["DevSeed:AdminPassword"];
+            if (!string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(adminPassword))
+            {
+                await seeder.SeedAdminAsync(adminEmail, adminPassword, CancellationToken.None);
+            }
+        }
+
         return 0;
     }
 

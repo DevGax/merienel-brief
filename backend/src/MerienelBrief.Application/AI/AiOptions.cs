@@ -37,6 +37,9 @@ public static class AiProviders
 {
     public const string Disabled = "Disabled";
     public const string Anthropic = "Anthropic";
+
+    /// <summary>Respuestas guionizadas sin red ni coste (desarrollo y E2E). Prohibido en Production.</summary>
+    public const string Scripted = "Scripted";
 }
 
 public sealed class AnthropicSettings
@@ -157,9 +160,9 @@ public sealed class AiOptionsValidator : IValidateOptions<AiOptions>
     public ValidateOptionsResult Validate(string? name, AiOptions options)
     {
         var errors = new List<string>();
-        if (options.Provider is not (AiProviders.Disabled or AiProviders.Anthropic))
+        if (options.Provider is not (AiProviders.Disabled or AiProviders.Anthropic or AiProviders.Scripted))
         {
-            errors.Add($"AI:Provider debe ser {AiProviders.Disabled} o {AiProviders.Anthropic}.");
+            errors.Add($"AI:Provider debe ser {AiProviders.Disabled}, {AiProviders.Anthropic} o {AiProviders.Scripted}.");
         }
 
         foreach (var operation in Enum.GetValues<AiOperation>())

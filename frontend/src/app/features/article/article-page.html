@@ -4,20 +4,25 @@
   }
   @case ('missing') {
     <section class="notice">
-      <h1>Este artículo no está en la edición de hoy</h1>
-      <p><a routerLink="/hoy">Volver a la edición</a></p>
+      @if (fecha()) {
+        <h1>Este artículo no está en el archivo</h1>
+        <p><a routerLink="/archivo">Volver al archivo</a></p>
+      } @else {
+        <h1>Este artículo no está en la edición de hoy</h1>
+        <p><a routerLink="/hoy">Volver a la edición</a></p>
+      }
     </section>
   }
   @case ('error') {
     <section class="notice">
       <h1>No se ha podido cargar el artículo</h1>
       <p role="alert">Comprueba tu conexión e inténtalo de nuevo.</p>
-      <p><a routerLink="/hoy">Volver a la edición</a></p>
+      <p><a [routerLink]="base()">Volver a la edición</a></p>
     </section>
   }
   @case ('ready') {
     @if (article(); as a) {
-      @if (session.phase() === 'elsewhere') {
+      @if (metered() && session.phase() === 'elsewhere') {
         <div class="band" role="status" data-testid="elsewhere-band">
           <p>Estás leyendo en otro lugar. Aquí no se descuenta tiempo.</p>
           <button type="button" class="button" (click)="session.takeOver()">Leer aquí</button>
@@ -26,7 +31,9 @@
 
       <article class="piece" [attr.aria-labelledby]="'titular'">
         <header>
-          <p class="back"><a routerLink="/hoy">← Edición de hoy</a></p>
+          <p class="back">
+            <a [routerLink]="base()">← {{ backLabel() }}</a>
+          </p>
           <mb-category-kicker [name]="a.category.name" [accent]="a.category.accentToken" />
           <h1 id="titular">{{ a.headline }}</h1>
           @if (a.subheadline) {
@@ -35,6 +42,15 @@
           <p class="byline">
             Redacción MERIENEL BRIEF · {{ published() }} · {{ minutes() }} min de lectura
           </p>
+          @if (fecha()) {
+            <p class="archive-note" data-testid="archive-note">
+              {{
+                a.metered
+                  ? 'Del archivo. Leerlo descuenta de tus diez minutos de hoy.'
+                  : 'Del archivo. Se lee sin límite de tiempo.'
+              }}
+            </p>
+          }
           <div class="actions">
             <button
               type="button"
@@ -151,7 +167,7 @@
         @if (a.next; as next) {
           <nav class="next" aria-label="Siguiente pieza">
             <p class="label">Siguiente</p>
-            <a [routerLink]="'/hoy/' + next.slug">{{ next.headline }}</a>
+            <a [routerLink]="base() + '/' + next.slug">{{ next.headline }}</a>
           </nav>
         }
       </article>

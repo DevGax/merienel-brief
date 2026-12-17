@@ -92,6 +92,36 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./features/closing/closing-page').then((m) => m.ClosingPage),
   },
+  // Archivo y búsqueda (M8): privados, sin indexar. El artículo del archivo reutiliza la página de
+  // lectura; la sesión con reloj solo se abre si la política del archivo lo pide.
+  {
+    path: 'archivo',
+    title: 'El archivo',
+    data: { noindex: true },
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/archive/archive-page').then((m) => m.ArchivePage),
+  },
+  {
+    path: 'archivo/:fecha',
+    title: 'Edición del archivo',
+    data: { noindex: true },
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/edition/edition-page').then((m) => m.EditionPage),
+  },
+  {
+    path: 'archivo/:fecha/:slug',
+    title: 'Artículo del archivo',
+    data: { noindex: true },
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/article/article-page').then((m) => m.ArticlePage),
+  },
+  {
+    path: 'buscar',
+    title: 'Buscar',
+    data: { noindex: true },
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/search/search-page').then((m) => m.SearchPage),
+  },
   {
     path: 'biblioteca',
     title: 'Tu biblioteca',

@@ -1,6 +1,6 @@
 # Estrategia de pruebas
 
-> Estado: **en uso desde M1**; esta página describe lo implementado hasta M7. Regla: ninguna funcionalidad se da por terminada solo porque compila; no se deshabilitan pruebas para que pasen.
+> Estado: **en uso desde M1**; esta página describe lo implementado hasta M8. Regla: ninguna funcionalidad se da por terminada solo porque compila; no se deshabilitan pruebas para que pasen.
 
 ## 1. Pirámide
 
@@ -90,16 +90,60 @@ Va **detrás del decorador de presupuesto y del registro de uso reales**, así q
   - `SettingsAndUsersTests`: validación, 409 por versión, efecto inmediato en los jobs, roles, bloqueo con revocación de sesiones y `cannot-modify-self`.
 - **Frontend:** `admin-api.spec.ts` (URLs, métodos y cuerpos), `role.guard.spec.ts`; E2E `e2e/admin.spec.ts` con la API simulada de `e2e/admin-fake.ts`: flujo completo del editor con axe, nota obligatoria al rechazar, conflicto de ajustes, menú según rol y sin desbordamiento a 360/1280 px.
 
+## 2 quinquies. Archivo, búsqueda y pulido (M8)
+
+- **Integración** (`Editorial/ArchiveAndSearchTests`, PostgreSQL real):
+  - El archivo solo lista ediciones pasadas y pagina por fecha.
+  - Con el presupuesto compartido, leerlo abre sesiones `Archive` que gastan los mismos diez minutos (403 al agotarse).
+  - Con `unlimited` no hay reloj y el cuestionario se puede contestar.
+  - Búsqueda por raíz («acueductos» → «acueducto»), sin tildes, por relevancia y por sección; nunca devuelve cuerpos; consulta corta → 422; anónimo → 401.
+  - Semilla de desarrollo → triaje → generación → evaluación con aprobación automática → publicación de hoy, con la edición anterior en el archivo (proveedor guionizado).
+- **Proveedor guionizado** (`AI/AiBoundaryTests`): la composición del Worker resuelve el pipeline con `Disabled`, `Anthropic` y `Scripted`; `Scripted` en Production no arranca; sus salidas pasan las reglas de dominio y no cuestan nada.
+- **Frontend (unitarias):**
+  - `reading.models.spec.ts`: enlaces de lectura y fechas.
+  - `reading-api.spec.ts`: cursor, rutas escapadas y parámetros de búsqueda.
+  - `reading.guards.spec.ts`: espera a la sesión, no adelanta datos con el tiempo agotado y no llama a la API sin sesión.
+- **E2E con la API simulada:**
+  - `e2e/archive.spec.ts`: archivo con las dos políticas, cierre con el tiempo agotado, paginación, guardados, cuestionario, búsqueda con la consulta en la URL, «Ejecutar ahora» de Admin y política del archivo en ajustes.
+  - `e2e/matrix.spec.ts`: matriz de accesibilidad y diseño adaptable.
+  - `e2e/performance.spec.ts`: presupuesto de rendimiento.
+
 ## 3. E2E (flujos del brief)
 
-Registro → verificación (email capturado por Mailpit en el entorno de test) → login → edición del día → consumo de tiempo (reloj acelerado) → pausa/reanudación → segunda pestaña/contexto → agotamiento y cierre → archivo → guardados → cuestionario → administración (revisar/aprobar artículo, publicar edición) → generación y publicación automática (job disparado manualmente con proveedor IA falso).
+Los 13 flujos y dónde se prueban (en *cursiva*, contra el stack real de Docker):
 
-Más: accesibilidad (axe, 0 violaciones serias/críticas en pantallas principales), responsive (360, 768, 1280, 1920 px), modo oscuro.
+| # | Flujo | Pruebas |
+|---|---|---|
+| 1–3 | Registro → verificación por correo → login | *`e2e-fullstack/auth-flow`* (enlace real de Mailpit, cookie real) · `account-pages` |
+| 4 | Edición del día | `reading` («portada») · *`auth-flow`* |
+| 5 | Consumo de tiempo | `reading` («consumo», reloj acelerado) · *`auth-flow`* (latido abonado por el servidor) |
+| 6 | Pausa y reanudación | `reading` («pausa») |
+| 7 | Segunda pestaña | `reading` («segunda pestaña») |
+| 8 | Agotamiento y cierre | `reading` («agotamiento») · `archive` (archivo compartido → cierre) |
+| 9 | Archivo | `archive` (dos políticas, paginación, fecha desconocida) · *`pipeline-flow`* |
+| 10 | Guardados | `archive` («guardados», también de una edición archivada) |
+| 11 | Cuestionario | `archive` («cuestionario» y archivo sin límite) |
+| 12 | Administración | `admin` (revisar, verificar, aprobar, preparar y publicar; rechazo con nota; conflicto de ajustes) · `archive` (ejecución manual, política del archivo) |
+| 13 | Generación y publicación automática | *`e2e-fullstack/pipeline-flow`*: un Admin activa la aprobación automática y lanza triaje → generación → evaluación → publicación desde «Ejecuciones» con el proveedor guionizado; la edición nueva sale en `/hoy`, la sembrada de ayer en el archivo y la búsqueda encuentra la pieza |
+
+**Matriz de accesibilidad y diseño adaptable** (`e2e/matrix.spec.ts`, desde M8):
+- Pantallas: todas las del lector (`/hoy`, artículo, biblioteca, archivo, edición archivada, artículo archivado, búsqueda y cierre) y las diez de la mesa como Admin.
+- Condiciones: 360, 768, 1280 y 1920 px, en claro y oscuro (144 pruebas).
+- Criterios: axe sin violaciones `serious` ni `critical` (WCAG 2.2 AA), sin scroll horizontal y `noindex`.
+- Las páginas públicas y de cuenta tienen su propia matriz.
+
+**Presupuesto de rendimiento** (`e2e/performance.spec.ts`, proyecto `rendimiento` de Playwright):
+- Se ejecuta solo y al final, para que otras pruebas no compitan por la CPU.
+- Condiciones: red «Slow 4G» de Lighthouse por CDP (150 ms de RTT, 1,6 Mbit/s) y CPU 4× más lenta.
+- Criterios: LCP < 2,5 s en `/`, `/hoy` y un artículo, y el JS que carga `/hoy` ≤ 200 kB gzip.
+- El servidor estático de las pruebas comprime con gzip, como Caddy.
+- La API simulada responde al instante; la latencia real del backend se suma en producción, aunque los datos de la ruta ya se piden en paralelo con su código.
 
 ## 4. Datos de prueba
 
 - Seeds de test en código de test, nunca en migraciones de producción.
-- `FakeAIProvider` determinista con fixtures JSON (incluye casos de salida inválida, rechazo, timeout).
+- `FakeAIProvider` determinista sobre `ScriptedAIProvider`, con fallos y salidas forzables por operación (salida inválida, rechazo, timeout).
+- Stack de la E2E: `--seed-dev-edition` (fechada ayer con `DevSeed:EditionDaysAgo=1`) y `--seed-dev-pipeline` (fuente deshabilitada, cuatro efemérides de hoy y un Admin con contraseña aleatoria de un solo uso), vía `deploy/docker-compose.e2e.yml`.
 - Feeds RSS de prueba servidos localmente.
 
 ## 5. CI (propuesto, GitHub Actions)
@@ -115,9 +159,10 @@ cd backend  && dotnet test --solution MerienelBrief.slnx   # requiere Docker (Te
 cd frontend && npm test
 cd frontend && npm run check:contrast
 cd frontend && npx ng build && npm run e2e     # Playwright + axe sobre el build de producción
-# Stack completo (Docker + Mailpit) y E2E de extremo a extremo:
-docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml up -d --build --wait
-cd frontend && npm run e2e:fullstack
+# Stack completo (Docker + Mailpit + IA guionizada) y E2E de extremo a extremo. Necesita en deploy/.env
+# E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWORD, y un stack recién creado (el flujo 13 publica la edición de hoy):
+docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml -f deploy/docker-compose.e2e.yml up -d --build --wait
+cd frontend && npm run e2e:fullstack   # con E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWORD en el entorno
 ```
 
 **E2E (desde M2):** `frontend/e2e/` con Playwright y `@axe-core/playwright`. Sirven `dist/frontend/browser` con `e2e/static-server.mjs`, que reproduce el `try_files` del Caddyfile y envía su misma CSP. Cada prueba falla si la página registra errores en consola (incluidas violaciones de CSP). Cubren las páginas públicas en 360/768/1280/1920 px y temas claro/oscuro: axe sin violaciones `serious`/`critical` (WCAG 2.2 AA), sin desbordamiento horizontal, prerender (sin JavaScript), títulos, tema persistente sin destello, enlace de salto y 404. La API se simula por ruta.
@@ -126,7 +171,7 @@ cd frontend && npm run e2e:fullstack
 - Integración (`MerienelBrief.Api.IntegrationTests/Auth`): flujos completos de registro, verificación, login, refresh (rotación, reutilización, carrera entre pestañas, 8 refresh concurrentes con el mismo token), logout, olvido/restablecimiento, cambio de contraseña, bloqueo, no enumeración, CSRF, atributos de la cookie, `no-store`, perfil y zona horaria, preferencias, exportación, borrado, rate limiting (host aparte con límite 3) y CORS. El correo se captura con `CapturingEmailSender` en lugar de SMTP.
 - `EndpointAuthorizationTests` recorre todos los endpoints registrados: cualquiera que no esté en la lista blanca de públicos debe responder 401 sin token.
 - E2E de interfaz (`e2e/account-pages.spec.ts`, API simulada): páginas de cuenta a 360/1280 px y 2 temas con axe, `noindex`, guard del perfil, errores por campo, reenvío de verificación, login → perfil → preferencias aplicadas → salida, y comprobación de que el token no se guarda en el almacenamiento del navegador. Las pruebas que provocan un 4xx a propósito lo declaran con `allowFailedRequests`; cualquier otro error de consola las hace fallar.
-- **E2E del stack completo** (`e2e-fullstack/`, `npm run e2e:fullstack`): contra Docker (Caddy + API + PostgreSQL + Mailpit). Registro → enlace real leído de la API de Mailpit → verificación → login → atributos reales de la cookie → recarga con sesión recuperada → `no-store` en `/me` → salida; y cabeceras de seguridad en páginas y API. Requiere el stack con `deploy/docker-compose.mailpit.yml`; en CI lo levanta el job `docker` con secretos de un solo uso.
+- **E2E del stack completo** (`e2e-fullstack/`, `npm run e2e:fullstack`): contra Docker (Caddy + API + PostgreSQL + Mailpit). Registro → enlace real leído de la API de Mailpit → verificación → login → atributos reales de la cookie → recarga con sesión recuperada → `no-store` en `/me` → salida; y cabeceras de seguridad en páginas y API. Desde M8, `pipeline-flow` recorre el flujo 13 con el Worker en `AI:Provider=Scripted`. Requiere el stack con `deploy/docker-compose.mailpit.yml` y `deploy/docker-compose.e2e.yml`, en un solo worker de Playwright y en orden; en CI lo levanta el job `docker` con secretos de un solo uso.
 
 **Lighthouse:** se ejecuta a mano contra el stack Docker (`npx lighthouse@13.8.0 http://localhost:8080/<ruta>`), no en CI.
 

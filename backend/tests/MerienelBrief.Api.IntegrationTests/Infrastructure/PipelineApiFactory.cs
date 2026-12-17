@@ -46,6 +46,11 @@ public sealed class PipelineApiFactory : PostgresApiFactory
         // DELETE y no TRUNCATE: los artículos referencian historias, temas y entradas, y las ediciones, artículos.
         await WithDbAsync(db => db.Database.ExecuteSqlRawAsync(
             """
+            DELETE FROM app.reading_sessions;
+            TRUNCATE app.daily_usage;
+            DELETE FROM app.reading_history WHERE article_id IN (SELECT id FROM app.articles WHERE NOT is_sample);
+            DELETE FROM app.saved_articles WHERE article_id IN (SELECT id FROM app.articles WHERE NOT is_sample);
+            DELETE FROM app.user_question_answers WHERE question_id IN (SELECT q.id FROM app.article_questions q JOIN app.articles a ON a.id = q.article_id WHERE NOT a.is_sample);
             DELETE FROM app.daily_edition_articles;
             DELETE FROM app.daily_editions;
             DELETE FROM app.editorial_reviews WHERE article_id IN (SELECT id FROM app.articles WHERE NOT is_sample);
@@ -124,7 +129,7 @@ public sealed class PipelineApiFactory : PostgresApiFactory
 
         // La API real no registra IA (solo el Worker); aquí el pipeline se ejecuta en el host de pruebas con
         // el proveedor simulado detrás del decorador de presupuesto real.
-        builder.ConfigureServices((context, services) => services.AddAiProvider(context.Configuration));
+        builder.ConfigureServices((context, services) => services.AddAiProvider(context.Configuration, context.HostingEnvironment));
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);

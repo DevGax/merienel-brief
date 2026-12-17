@@ -3,6 +3,7 @@ using System.Text.Json;
 using MerienelBrief.Application.Abstractions;
 using MerienelBrief.Application.AI;
 using MerienelBrief.Domain.Editions;
+using MerienelBrief.Domain.Reading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -41,6 +42,16 @@ public sealed class EditionOptions
         new(MinPieces, MinReducedPieces, MaxPieces, MaxPerCategory, MaxNews, MaxBriefs, MaxTotalSeconds, NewsMaxAgeHours);
 }
 
+/// <summary>Valor por defecto de la política del archivo (sección <c>Archive</c>); se puede cambiar en los ajustes.</summary>
+public sealed class ArchiveOptions
+{
+    public const string SectionName = "Archive";
+
+    public ArchiveReadingPolicy ReadingPolicy { get; set; } = ArchiveReadingPolicy.SharedDailyBudget;
+}
+
+public sealed record ArchiveSettings(ArchiveReadingPolicy ReadingPolicy);
+
 public sealed record QualitySettings(double ApproveThreshold, double RejectThreshold, bool AutoApprove);
 
 public sealed record BudgetSettings(decimal DailyUsd, decimal MonthlyUsd, int MaxArticlesPerDay);
@@ -49,10 +60,11 @@ public sealed record GenerationSettings(int NewsPerRun, int EphemeridesPerRun, i
 
 /// <summary>
 /// Ajustes editoriales que un Admin cambia en caliente (sin reiniciar): composición de la edición, umbrales
-/// de calidad, presupuesto de IA y mezcla de la generación. El resto de la configuración (modelos, precios,
+/// de calidad, presupuesto de IA, mezcla de la generación y política del archivo. El resto de la configuración (modelos, precios,
 /// claves) sigue en la configuración del despliegue.
 /// </summary>
-public sealed record EditorialSettingsValues(CompositionRules Composition, QualitySettings Quality, BudgetSettings Budget, GenerationSettings Generation)
+public sealed record EditorialSettingsValues(
+    CompositionRules Composition, QualitySettings Quality, BudgetSettings Budget, GenerationSettings Generation, ArchiveSettings Archive)
 {
     public IReadOnlyList<string> Problems()
     {
@@ -82,6 +94,11 @@ public sealed record EditorialSettingsValues(CompositionRules Composition, Quali
             problems.Add("La relevancia mínima va de 0 a 1.");
         }
 
+        if (!Enum.IsDefined(Archive.ReadingPolicy))
+        {
+            problems.Add("La política del archivo no es válida.");
+        }
+
         return problems;
     }
 }
@@ -92,7 +109,8 @@ public sealed record EditorialSettingsSnapshot(EditorialSettingsValues Values, i
 /// Lee los ajustes vigentes: lo guardado en <c>editorial_settings</c> o, si no hay nada, los valores de la
 /// configuración. Se lee una vez por ámbito (una petición, una ejecución de job).
 /// </summary>
-public sealed class EditorialSettingsStore(IAppDbContext db, IOptions<AiOptions> ai, IOptions<EditionOptions> edition)
+public sealed class EditorialSettingsStore(
+    IAppDbContext db, IOptions<AiOptions> ai, IOptions<EditionOptions> edition, IOptions<ArchiveOptions> archive)
 {
     public const string Key = "editorial";
 
@@ -111,7 +129,8 @@ public sealed class EditorialSettingsStore(IAppDbContext db, IOptions<AiOptions>
             edition.Value.ToRules(),
             new QualitySettings(o.Quality.ApproveThreshold, o.Quality.RejectThreshold, o.Quality.AutoApprove),
             new BudgetSettings(o.Budget.DailyUsd, o.Budget.MonthlyUsd, o.Budget.MaxArticlesPerDay),
-            new GenerationSettings(o.Generation.NewsPerRun, o.Generation.EphemeridesPerRun, o.Generation.EvergreenPerRun, o.Generation.MinRelevance));
+            new GenerationSettings(o.Generation.NewsPerRun, o.Generation.EphemeridesPerRun, o.Generation.EvergreenPerRun, o.Generation.MinRelevance),
+            new ArchiveSettings(archive.Value.ReadingPolicy));
     }
 
     public async Task<EditorialSettingsSnapshot> GetAsync(CancellationToken cancellationToken)
@@ -187,7 +206,8 @@ public sealed class EditorialSettingsStore(IAppDbContext db, IOptions<AiOptions>
                 saved.Composition ?? defaults.Composition,
                 saved.Quality ?? defaults.Quality,
                 saved.Budget ?? defaults.Budget,
-                saved.Generation ?? defaults.Generation);
+                saved.Generation ?? defaults.Generation,
+                saved.Archive ?? defaults.Archive);
             return merged.Problems().Count == 0 ? merged : defaults;
         }
         catch (JsonException)

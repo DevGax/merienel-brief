@@ -1,6 +1,7 @@
 using MerienelBrief.Application.Abstractions;
 using MerienelBrief.Application.Common;
 using MerienelBrief.Application.Editions;
+using MerienelBrief.Application.Settings;
 using MerienelBrief.Domain.Library;
 using MerienelBrief.Domain.Reading;
 using Microsoft.EntityFrameworkCore;
@@ -11,17 +12,32 @@ namespace MerienelBrief.Application.Reading;
 /// Protocolo de lectura (docs/ARCHITECTURE.md §6.3): abrir sesión, latir, pausar y cierre del día.
 /// Cada operación que toca el tiempo es una única transacción con la fila del día bloqueada.
 /// </summary>
-public sealed class ReadingService(IAppDbContext db, ReadingClock readingClock, EditionQueries editions)
+public sealed class ReadingService(IAppDbContext db, ReadingClock readingClock, EditionQueries editions, EditorialSettingsStore settings)
 {
     public Task<ReadingStatusDto> GetStatusAsync(Guid userId, CancellationToken cancellationToken) =>
         readingClock.StatusAsync(userId, cancellationToken);
 
-    /// <exception cref="NotFoundException">El artículo no está en la edición vigente.</exception>
+    /// <summary>
+    /// Abre una sesión sobre un artículo de la edición vigente o, si la política del archivo comparte el
+    /// presupuesto diario, de una edición archivada. Con lectura libre del archivo no hay nada que medir.
+    /// </summary>
+    /// <exception cref="NotFoundException">El artículo no está en la edición vigente ni es lectura medida del archivo.</exception>
     /// <exception cref="Domain.Common.DomainException"><c>daily-limit-reached</c> si ya no queda tiempo.</exception>
     public async Task<OpenedSessionDto> OpenAsync(Guid userId, Guid articleId, string? clientInstanceId, CancellationToken cancellationToken)
     {
-        var editionId = await editions.CurrentEditionIdContainingAsync(articleId, cancellationToken)
-            ?? throw new NotFoundException("article-not-in-edition", "El artículo no está en la edición de hoy.");
+        var kind = ReadingSessionKind.DailyEdition;
+        var editionId = await editions.CurrentEditionIdContainingAsync(articleId, cancellationToken);
+        if (editionId is null
+            && (await settings.GetAsync(cancellationToken)).Values.Archive.ReadingPolicy == ArchiveReadingPolicy.SharedDailyBudget)
+        {
+            editionId = await editions.ArchivedEditionIdContainingAsync(articleId, cancellationToken);
+            kind = ReadingSessionKind.Archive;
+        }
+
+        if (editionId is null)
+        {
+            throw new NotFoundException("article-not-in-edition", "El artículo no está en la edición de hoy ni se lee con tiempo en el archivo.");
+        }
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var now = readingClock.Now();
@@ -29,7 +45,7 @@ public sealed class ReadingService(IAppDbContext db, ReadingClock readingClock, 
         var usage = await readingClock.LockAsync(userId, date, cancellationToken);
 
         var session = ReadingSession.Open(
-            Guid.CreateVersion7(), userId, articleId, editionId, ReadingSessionKind.DailyEdition, clientInstanceId, date, now);
+            Guid.CreateVersion7(), userId, articleId, editionId.Value, kind, clientInstanceId, date, now);
         var sameClient = false;
         if (usage.ActiveSessionId is { } activeId && session.ClientInstanceId.Length > 0)
         {

@@ -24,7 +24,7 @@ const TYPES = ['', 'article', 'edition', 'editorial_settings', 'user', 'content_
     @if (failed()) {
       <p role="alert">No se ha podido cargar la auditoría.</p>
     } @else {
-      <div class="table-scroll">
+      <div class="table-scroll" role="region" aria-label="Tabla de auditoría" tabindex="0">
         <table class="desk-table">
           <thead>
             <tr>

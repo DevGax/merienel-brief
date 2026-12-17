@@ -16,6 +16,8 @@ public static class DependencyInjection
         services.AddScoped<CategoryQueries>();
         services.AddScoped<ReadingClock>();
         services.AddScoped<EditionQueries>();
+        services.AddScoped<ArchiveQueries>();
+        services.AddScoped<SearchQueries>();
         services.AddScoped<ReadingService>();
         services.AddScoped<LibraryService>();
         services.AddScoped<EditionPublisher>();

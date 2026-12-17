@@ -131,6 +131,24 @@ import { AdminSettings, EditorialSettingsValues, dateTime } from './admin.models
             </div>
           </div>
         </fieldset>
+        <fieldset formGroupName="archive">
+          <legend>Archivo</legend>
+          <div class="field">
+            <label for="readingPolicy">Lectura del archivo</label>
+            <select
+              id="readingPolicy"
+              formControlName="readingPolicy"
+              aria-describedby="policy-hint"
+            >
+              <option value="sharedDailyBudget">Comparte los diez minutos del día</option>
+              <option value="unlimited">Sin límite de tiempo</option>
+            </select>
+            <p id="policy-hint" class="hint">
+              Con el tiempo compartido, leer una edición pasada descuenta del mismo presupuesto que
+              la de hoy. Sin límite, el archivo no abre sesión de lectura.
+            </p>
+          </div>
+        </fieldset>
         <div class="actions">
           <button
             type="submit"
@@ -210,6 +228,12 @@ export class SettingsPage {
       ephemeridesPerRun: this.int(0, 50),
       evergreenPerRun: this.int(0, 50),
       minRelevance: this.ratio(),
+    }),
+    archive: this.fb.group({
+      readingPolicy: this.fb.control<'sharedDailyBudget' | 'unlimited'>(
+        'sharedDailyBudget',
+        Validators.required,
+      ),
     }),
   });
 

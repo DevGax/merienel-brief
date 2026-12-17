@@ -64,6 +64,13 @@ h1 {
   color: var(--c-ink-3);
 }
 
+.archive-note {
+  margin: var(--sp-2) 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-meta);
+  color: var(--c-ink-2);
+}
+
 .actions {
   margin-block: var(--sp-4) var(--sp-6);
   padding-block-end: var(--sp-5);

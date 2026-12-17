@@ -5,6 +5,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Añadido
+- 2026-12-17 — **M8 Archivo, búsqueda y pulido de experiencia:**
+  - Archivo de ediciones anteriores con política configurable desde *Ajustes* (presupuesto diario compartido o sin límite), API `/archive/*` y pantallas `/archivo`.
+  - Búsqueda de texto completo en español (raíces, sin tildes) con `search_vector` generada e índice GIN, `GET /search` con límite por usuario y pantalla `/buscar`.
+  - Proveedor de IA guionizado (solo fuera de producción), semillas de desarrollo del pipeline y botón «Ejecutar ahora»: el flujo 13 se prueba de extremo a extremo en Docker y CI.
+  - Matriz E2E de accesibilidad y diseño adaptable (todas las pantallas, 4 anchos, claro y oscuro) y proyecto de rendimiento (LCP < 2,5 s en Slow 4G, JS ≤ 200 kB).
+  - Migración `ArchiveAndSearch` y ADR-030.
+
 - 2026-12-16 — **M7 Ediciones diarias y administración editorial:**
   - Jobs `PrepareEditionJob` (21:00) y `PublishEditionJob` (00:00) con composición determinista (`EditionComposer`), motivos de selección guardados, caducidad de noticias y efemérides, reserva educativa, edición reducida y respaldo que mantiene la edición vigente.
   - Cerrojo global de ediciones: publicaciones y preparaciones simultáneas no duplican nada (probado con 8 y 6 a la vez).
@@ -29,6 +36,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - 2026-12-15 — **M1 Cimientos técnicos:** solución .NET 10 (Domain, Application, Infrastructure, Api, Worker), EF Core + PostgreSQL con migración inicial (12 categorías, roles, Identity), API con Serilog, ProblemDetails, health checks, OpenAPI y `GET /api/v1/categories`; frontend Angular 22 con tokens de diseño y portada provisional; Docker Compose (stack y desarrollo) con Caddy; CI de GitHub Actions; pruebas unitarias e integración con Testcontainers.
 - 2026-12-15 — ADR-017 (controladores MVC, por decisión del propietario; sustituye a la versión inicial con Minimal APIs), ADR-018 (CSP sin scripts en línea), ADR-019 (Microsoft.Testing.Platform).
 - 2026-12-15 — Hito M0: documentación inicial de análisis y planificación (`docs/*`), `CLAUDE.md`, `PROGRESS.md`.
+
+### Corregido
+- 2026-12-17 — El guard de lectura ya no consulta el estado antes de restaurar la sesión (antes, en carga en frío, dejaba pasar sin comprobar el agotamiento).
+- 2026-12-17 — La cabecera desbordaba a 768 px, la mesa a 360 px, y las tablas desplazables no eran accesibles con teclado.
+- 2026-12-17 — La prueba de publicaciones simultáneas dependía del orden de ejecución.
 
 ### Cambiado
 - 2026-12-16 — `EditionPublisher` carga las afirmaciones antes de publicar (en M6, sin cargarlas, la puerta de afirmaciones clave sin respaldo no veía ninguna y dejaba pasar la publicación). Los servicios del pipeline leen composición, calidad y presupuesto de los ajustes editoriales en cada ejecución. Login y refresh rechazan a los usuarios bloqueados. En móvil estrecho la navegación de la cabecera se parte en dos filas. El aviso de presupuesto del bundle inicial sube de 350 a 360 kB (decisión del propietario).

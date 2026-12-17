@@ -33,7 +33,10 @@ internal static class EditorialSeed
         bool backed = true,
         DateOnly? anniversary = null,
         string? headline = null,
-        decimal quality = 0.8m)
+        decimal quality = 0.8m,
+        string? summary = null,
+        string? body = null,
+        bool withQuestion = false)
     {
         var now = factory.Clock.GetUtcNow();
         var source = await factory.AddSourceAsync();
@@ -46,7 +49,12 @@ internal static class EditorialSeed
 
         var article = Article.Create(
             Guid.CreateVersion7(), $"pieza-{Guid.NewGuid():N}", kind, category, headline ?? "El acueducto que no necesita argamasa", "Subtítulo",
-            "Resumen de la pieza.", string.Join(' ', Enumerable.Repeat("palabra", words)), null, ["El acueducto tiene 167 arcos."]);
+            summary ?? "Resumen de la pieza.", body ?? string.Join(' ', Enumerable.Repeat("palabra", words)), null, ["El acueducto tiene 167 arcos."]);
+        if (withQuestion)
+        {
+            article.AddQuestion(Guid.CreateVersion7(), "¿Cuántos arcos conserva?", ["120", "167", "200"], 1, "Conserva 167 arcos.");
+        }
+
         article.AddSource(Guid.CreateVersion7(), SourceRole.Primary, "Fuente de prueba", item.Title, item.CanonicalUrl, now, item.Id);
         var claim = article.AddClaim(Guid.CreateVersion7(), "El acueducto tiene 167 arcos.", ClaimImportance.Key);
         if (backed)

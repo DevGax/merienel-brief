@@ -18,6 +18,7 @@ import {
   EditionSlot,
   EditorialSettingsValues,
   JobRun,
+  TriggerResult,
   Page,
   PreparationResult,
   ReviewDecision,
@@ -132,6 +133,15 @@ export class AdminApi {
 
   unblock(id: string): Promise<AdminUser> {
     return this.post(`/users/${id}/unblock`);
+  }
+
+  /** Encola un disparo manual; la clave de idempotencia evita repetirlo si se reintenta la petición. */
+  triggerJob(jobKey: string, idempotencyKey: string): Promise<TriggerResult> {
+    return firstValueFrom(
+      this.http.post<TriggerResult>(`${BASE}/jobs/${encodeURIComponent(jobKey)}/trigger`, null, {
+        headers: { 'Idempotency-Key': idempotencyKey },
+      }),
+    );
   }
 
   runs(job: string | null, cursor: string | null): Promise<Page<JobRun>> {

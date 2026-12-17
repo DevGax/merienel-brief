@@ -1,9 +1,11 @@
 // Servidor estático mínimo para las pruebas E2E: reproduce el try_files del Caddyfile
-// ({path} → {path}/index.html → /index.csr.html) sobre dist/frontend/browser. Solo para pruebas.
+// ({path} → {path}/index.html → /index.csr.html) sobre dist/frontend/browser, y comprime con gzip
+// como su `encode` (las pruebas de rendimiento miden bytes transferidos). Solo para pruebas.
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createGzip } from 'node:zlib';
 
 const root = fileURLToPath(new URL('../dist/frontend/browser/', import.meta.url));
 const port = Number(process.env.PORT ?? 4300);
@@ -40,9 +42,16 @@ createServer((req, res) => {
     res.writeHead(400).end();
     return;
   }
+  const type = types[extname(file)] ?? 'application/octet-stream';
+  const compressible = /^(text\/|application\/(json|manifest)|image\/svg)/.test(type);
+  const gzip = compressible && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
   res.writeHead(200, {
-    'Content-Type': types[extname(file)] ?? 'application/octet-stream',
+    'Content-Type': type,
     'Content-Security-Policy': csp,
+    Vary: 'Accept-Encoding',
+    ...(gzip ? { 'Content-Encoding': 'gzip' } : {}),
   });
-  createReadStream(file).pipe(res);
+  const body = createReadStream(file);
+  if (gzip) body.pipe(createGzip()).pipe(res);
+  else body.pipe(res);
 }).listen(port, () => console.log(`E2E static server on http://localhost:${port}`));

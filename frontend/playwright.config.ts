@@ -16,7 +16,20 @@ export default defineConfig({
     timezoneId: 'Europe/Madrid',
     trace: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      testIgnore: /performance\.spec\.ts$/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    // El presupuesto de rendimiento se mide solo, al final, sin otras pruebas compitiendo por la CPU.
+    {
+      name: 'rendimiento',
+      testMatch: /performance\.spec\.ts$/,
+      dependencies: ['chromium'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+  ],
   webServer: {
     command: 'node e2e/static-server.mjs',
     url: 'http://localhost:4300',

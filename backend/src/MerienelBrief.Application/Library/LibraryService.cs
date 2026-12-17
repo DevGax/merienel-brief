@@ -1,13 +1,16 @@
 using MerienelBrief.Application.Abstractions;
 using MerienelBrief.Application.Common;
 using MerienelBrief.Application.Editions;
+using MerienelBrief.Application.Settings;
 using MerienelBrief.Domain.Articles;
+using MerienelBrief.Domain.Editions;
 using MerienelBrief.Domain.Library;
 using Microsoft.EntityFrameworkCore;
 
 namespace MerienelBrief.Application.Library;
 
 /// <summary>Entrada del historial o de guardados: titular y resumen, siempre consultables (sin cuerpo).</summary>
+/// <param name="EditionDate">Edición publicada que lo contiene (la vigente o una del archivo); sirve para enlazarlo.</param>
 public sealed record LibraryItemDto(
     Guid ArticleId,
     string Slug,
@@ -18,7 +21,8 @@ public sealed record LibraryItemDto(
     DateTimeOffset At,
     int? ReadSeconds,
     bool? Completed,
-    bool InCurrentEdition);
+    bool InCurrentEdition,
+    DateOnly? EditionDate);
 
 public sealed record ReadingDataExportDto(
     IReadOnlyList<LibraryItemDto> History,
@@ -30,13 +34,12 @@ public sealed record DailyUsageExportDto(DateOnly UsageDate, int ConsumedSeconds
 
 public sealed record AnswerExportDto(Guid QuestionId, string Prompt, int SelectedOption, bool IsCorrect, DateTimeOffset AnsweredAt);
 
-public sealed class LibraryService(IAppDbContext db, TimeProvider clock)
+public sealed class LibraryService(IAppDbContext db, TimeProvider clock, EditorialSettingsStore settings)
 {
     public const int MaxItems = 200;
 
     public async Task<IReadOnlyList<LibraryItemDto>> HistoryAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var current = await CurrentArticleIdsAsync(cancellationToken);
         var rows = await (
                 from h in db.ReadingHistory.AsNoTracking().Where(h => h.UserId == userId)
                 join a in db.Articles.AsNoTracking() on h.ArticleId equals a.Id
@@ -45,15 +48,15 @@ public sealed class LibraryService(IAppDbContext db, TimeProvider clock)
                 select new { a.Id, a.Slug, a.Headline, a.Summary, a.ReadingTimeSeconds, c, h.LastReadAt, h.TotalSeconds, h.Completed })
             .Take(MaxItems)
             .ToListAsync(cancellationToken);
+        var editions = await PublishedEditionsAsync(rows.Select(r => r.Id), cancellationToken);
 
         return rows.Select(r => new LibraryItemDto(
             r.Id, r.Slug, r.Headline, r.Summary, new CategoryRefDto(r.c.Id, r.c.Slug, r.c.Name, r.c.AccentToken), r.ReadingTimeSeconds,
-            r.LastReadAt, r.TotalSeconds, r.Completed, current.Contains(r.Id))).ToList();
+            r.LastReadAt, r.TotalSeconds, r.Completed, IsCurrent(editions, r.Id), DateOf(editions, r.Id))).ToList();
     }
 
     public async Task<IReadOnlyList<LibraryItemDto>> SavedAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var current = await CurrentArticleIdsAsync(cancellationToken);
         var rows = await (
                 from s in db.SavedArticles.AsNoTracking().Where(s => s.UserId == userId)
                 join a in db.Articles.AsNoTracking() on s.ArticleId equals a.Id
@@ -62,10 +65,11 @@ public sealed class LibraryService(IAppDbContext db, TimeProvider clock)
                 select new { a.Id, a.Slug, a.Headline, a.Summary, a.ReadingTimeSeconds, c, s.SavedAt })
             .Take(MaxItems)
             .ToListAsync(cancellationToken);
+        var editions = await PublishedEditionsAsync(rows.Select(r => r.Id), cancellationToken);
 
         return rows.Select(r => new LibraryItemDto(
             r.Id, r.Slug, r.Headline, r.Summary, new CategoryRefDto(r.c.Id, r.c.Slug, r.c.Name, r.c.AccentToken), r.ReadingTimeSeconds,
-            r.SavedAt, null, null, current.Contains(r.Id))).ToList();
+            r.SavedAt, null, null, IsCurrent(editions, r.Id), DateOf(editions, r.Id))).ToList();
     }
 
     /// <summary>Guarda un artículo publicado. Idempotente.</summary>
@@ -84,15 +88,18 @@ public sealed class LibraryService(IAppDbContext db, TimeProvider clock)
         db.SavedArticles.Where(s => s.UserId == userId && s.ArticleId == articleId).ExecuteDeleteAsync(cancellationToken);
 
     /// <summary>
-    /// Responde una pregunta de un artículo que el lector ha abierto. Solo cuenta la primera respuesta:
-    /// repetir devuelve el resultado ya registrado.
+    /// Responde una pregunta de un artículo que el lector ha abierto (o del archivo, si se lee libremente y
+    /// por tanto no deja sesión). Solo cuenta la primera respuesta: repetir devuelve el resultado ya registrado.
     /// </summary>
     /// <exception cref="NotFoundException">La pregunta no existe, no es de ese artículo o el lector no lo ha abierto.</exception>
     public async Task<AnswerResultDto> AnswerAsync(Guid userId, Guid articleId, Guid questionId, int selectedOption, CancellationToken cancellationToken)
     {
         var question = await db.ArticleQuestions.AsNoTracking()
             .SingleOrDefaultAsync(q => q.Id == questionId && q.ArticleId == articleId, cancellationToken);
-        var opened = await db.ReadingHistory.AnyAsync(h => h.UserId == userId && h.ArticleId == articleId, cancellationToken);
+        var opened = await db.ReadingHistory.AnyAsync(h => h.UserId == userId && h.ArticleId == articleId, cancellationToken)
+            || ((await settings.GetAsync(cancellationToken)).Values.Archive.ReadingPolicy == Domain.Reading.ArchiveReadingPolicy.Unlimited
+                && await db.DailyEditions.AnyAsync(
+                    e => e.Status == EditionStatus.Archived && e.PublishedAt != null && e.Articles.Any(a => a.ArticleId == articleId), cancellationToken));
         if (question is null || !opened)
         {
             throw new NotFoundException("question-not-found", "La pregunta no existe o no has abierto el artículo.");
@@ -139,9 +146,22 @@ public sealed class LibraryService(IAppDbContext db, TimeProvider clock)
         }
     }
 
-    private async Task<HashSet<Guid>> CurrentArticleIdsAsync(CancellationToken cancellationToken) =>
-        (await db.DailyEditions.AsNoTracking()
-            .Where(e => e.Status == Domain.Editions.EditionStatus.Published)
-            .SelectMany(e => e.Articles.Select(a => a.ArticleId))
-            .ToListAsync(cancellationToken)).ToHashSet();
+    private static bool IsCurrent(Dictionary<Guid, (DateOnly Date, bool Current)> editions, Guid articleId) =>
+        editions.TryGetValue(articleId, out var e) && e.Current;
+
+    private static DateOnly? DateOf(Dictionary<Guid, (DateOnly Date, bool Current)> editions, Guid articleId) =>
+        editions.TryGetValue(articleId, out var e) ? e.Date : null;
+
+    /// <summary>Edición publicada (vigente o archivada) de cada artículo; un artículo está como mucho en una.</summary>
+    private async Task<Dictionary<Guid, (DateOnly Date, bool Current)>> PublishedEditionsAsync(IEnumerable<Guid> articleIds, CancellationToken cancellationToken)
+    {
+        var ids = articleIds.ToList();
+        var rows = await db.DailyEditions.AsNoTracking()
+            .Where(e => e.PublishedAt != null && (e.Status == EditionStatus.Published || e.Status == EditionStatus.Archived))
+            .SelectMany(e => e.Articles.Where(a => ids.Contains(a.ArticleId)).Select(a => new { a.ArticleId, e.EditionDate, Current = e.Status == EditionStatus.Published }))
+            .ToListAsync(cancellationToken);
+        return rows
+            .GroupBy(r => r.ArticleId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Current).ThenByDescending(r => r.EditionDate).Select(r => (r.EditionDate, r.Current)).First());
+    }
 }

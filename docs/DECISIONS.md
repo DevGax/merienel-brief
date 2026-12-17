@@ -259,3 +259,45 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
   - Con la aprobación automática desactivada (ADR-028), las ediciones dependen de que un editor apruebe a tiempo. El resumen avisa si la reserva baja de 10 o si a las 21:00 no hay edición para mañana.
   - El cerrojo global serializa todas las escrituras de ediciones; con este volumen (pocas por día) no es un coste.
   - Quedan fuera de M7: CRUD de categorías, regeneración de artículos y gestión de fuentes desde el panel (la página de fuentes es de solo lectura).
+
+## ADR-030 — Archivo, búsqueda en español, IA guionizada para la E2E y presupuesto de rendimiento
+**Estado:** Aceptada · 2026-12-17 (M8). El propietario eligió el proveedor guionizado solo fuera de producción para el flujo 13.
+- **Contexto:** M8 debía abrir el archivo con la política de ADR-005, añadir búsqueda de texto completo en español, cerrar la accesibilidad y el diseño adaptable de todas las pantallas, cumplir el presupuesto de rendimiento y cubrir los 13 flujos E2E. El flujo 13 (generación y publicación) necesitaba IA en el stack completo sin red ni coste.
+- **Decisión:**
+  - **Política del archivo en los ajustes editoriales** (`archive.readingPolicy`: `sharedDailyBudget` | `unlimited`): editable por un Admin, versionada y auditada como el resto de ajustes. Por defecto se toma de `Archive:ReadingPolicy`, que a su vez vale `SharedDailyBudget`.
+    - Con `sharedDailyBudget`, leer el archivo abre sesiones de tipo `Archive` que descuentan del mismo `daily_usage`. Agotado el tiempo, la respuesta es el mismo 403 `daily-limit-reached`.
+    - Con `unlimited`, el artículo del archivo no abre sesión ni reloj (`metered: false`). El cuestionario se puede contestar sin historial previo.
+  - **El archivo solo contiene ediciones que ya no están vigentes** (`Archived` con `published_at`). La edición de hoy se lee siempre por `/editions/current`.
+  - **Búsqueda con PostgreSQL**, sin servicios externos:
+    - Configuración `app.es_unaccent` (Snowball español con `unaccent`).
+    - Columna generada `articles.search_vector` con pesos A (titular), B (subtítulo y resumen) y C (contexto y cuerpo), e índice GIN.
+    - Consulta con `websearch_to_tsquery` y orden por `ts_rank_cd`.
+    - La columna no está mapeada en EF y se consulta con SQL parametrizado.
+    - Solo busca piezas publicadas (vigentes o archivadas) y nunca devuelve cuerpos.
+    - Límite de 30 búsquedas por minuto y usuario.
+  - **Proveedor `Scripted`** (`ScriptedAIProvider`): respuestas deterministas, válidas contra los mismos esquemas, coste cero y sin red.
+    - Solo se usa en desarrollo y E2E. `AI:Provider=Scripted` en Production falla al arrancar (validación de opciones).
+    - El falso de las pruebas de integración delega en él.
+  - **Semillas de desarrollo** con `--seed-dev-pipeline`, rechazadas en Production:
+    - Una fuente con licencia verificada pero deshabilitada (la ingesta nunca la descarga).
+    - Cuatro efemérides de hoy con su extracto.
+    - Opcionalmente, un Admin verificado (`DevSeed:AdminEmail` y `DevSeed:AdminPassword`).
+    - `DevSeed:EditionDaysAgo` fecha la edición de demostración en el pasado. Todo se activa con `deploy/docker-compose.e2e.yml`.
+  - **Disparo manual desde «Ejecuciones»** para Admin, con clave de idempotencia por clic: el flujo 13 se recorre entero por la interfaz.
+  - **Rendimiento:**
+    - Solo se precarga la tipografía principal (Newsreader), no Inter.
+    - `readingAvailableGuard` espera a que la sesión esté restaurada antes de pedir el estado: antes, en carga en frío, iba sin token, recibía 401 y dejaba pasar.
+    - Mientras espera, el guard adelanta el código de la ruta y, si queda tiempo, sus datos.
+    - Se mide en Playwright con «Slow 4G» y CPU 4× en un proyecto aparte que se ejecuta al final.
+- **Alternativas descartadas:**
+  - Política fija en configuración: obliga a redesplegar para un cambio de producto.
+  - Búsqueda en un motor externo (Elasticsearch, Meilisearch): otro servicio que operar para un volumen pequeño.
+  - Mapear `search_vector` en EF: el modelo arrastraría un tipo de PostgreSQL que solo usa una consulta.
+  - Llamar a la API real de Anthropic en CI: coste, secretos en CI y resultados no deterministas.
+  - Disparar los jobs desde la prueba por API: el flujo 13 pide la administración real.
+  - Subir el aviso del bundle o empaquetar las rutas de lectura en el inicial: el presupuesto se cumple sin ello.
+- **Consecuencias:**
+  - Un cambio de política se aplica en la siguiente petición; las sesiones abiertas terminan con la regla con la que se abrieron.
+  - El idioma de búsqueda es solo español; los textos en otros idiomas se buscan sin raíces correctas.
+  - La E2E del pipeline necesita un stack recién creado (consume las efemérides y publica la edición de hoy).
+  - El LCP de `/hoy` queda en unos 2,3–2,4 s con el perfil estricto: poco margen. Bajar más requiere subconjuntos de fuentes o precargar las dependencias de los chunks diferidos.
