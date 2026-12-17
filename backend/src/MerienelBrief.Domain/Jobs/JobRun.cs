@@ -2,7 +2,7 @@ using MerienelBrief.Domain.Common;
 
 namespace MerienelBrief.Domain.Jobs;
 
-/// <summary>Procesos del pipeline. Los de generación, edición y publicación llegan en M6–M7.</summary>
+/// <summary>Procesos del pipeline: ingesta y limpieza (M5), IA (M6), edición y publicación (M7).</summary>
 public enum JobKind
 {
     Ingest,
@@ -11,6 +11,8 @@ public enum JobKind
     Triage,
     Generate,
     Evaluate,
+    PrepareEdition,
+    PublishEdition,
 }
 
 public enum JobTrigger

@@ -8,6 +8,7 @@ using MerienelBrief.Domain.Catalog;
 using MerienelBrief.Domain.Jobs;
 using MerienelBrief.Domain.Sources;
 using MerienelBrief.Domain.Topics;
+using MerienelBrief.Application.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -25,7 +26,7 @@ public sealed partial class GenerationService(
     IAIProvider ai,
     IEditorialCalendar calendar,
     TimeProvider clock,
-    IOptions<AiOptions> options,
+    EditorialSettingsStore editorialSettings,
     ILogger<GenerationService> logger)
 {
     private sealed record Candidate(StoryCluster? Cluster, TopicBacklogItem? Topic, ArticleKind Kind, Guid? CategoryId, bool Sensitive, string Brief);
@@ -51,7 +52,7 @@ public sealed partial class GenerationService(
 
     public async Task<StepResult> RunAsync(Guid runId, CancellationToken cancellationToken)
     {
-        var settings = options.Value;
+        var settings = await editorialSettings.AiAsync(cancellationToken);
         if (settings.Provider == AiProviders.Disabled)
         {
             return AiSteps.Disabled();

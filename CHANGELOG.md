@@ -5,6 +5,12 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Añadido
+- 2026-12-16 — **M7 Ediciones diarias y administración editorial:**
+  - Jobs `PrepareEditionJob` (21:00) y `PublishEditionJob` (00:00) con composición determinista (`EditionComposer`), motivos de selección guardados, caducidad de noticias y efemérides, reserva educativa, edición reducida y respaldo que mantiene la edición vigente.
+  - Cerrojo global de ediciones: publicaciones y preparaciones simultáneas no duplican nada (probado con 8 y 6 a la vez).
+  - API de administración: cola y revisión de artículos (decisiones, edición, verificación humana de afirmaciones), ediciones (preparar, componer a mano, publicar), resumen con avisos, estado de la IA, ajustes versionados (409 ante una versión vieja) y usuarios (rol, bloqueo), todo auditado.
+  - Panel Angular `/admin` en carga diferida con enlace «Redacción» para editores.
+  - Migración `EditorialAdministration` y ADR-029.
 - 2026-12-16 — **M6 Pipeline de IA y calidad editorial:**
   - Jobs de triaje, generación y evaluación en el Worker.
   - Proveedor Anthropic (SDK oficial 13.21.0, `claude-opus-5-5`, esfuerzo y `max_tokens` por operación, *fallbacks* de rechazo del servidor activados) tras la abstracción `IAIProvider`.
@@ -25,6 +31,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - 2026-12-15 — Hito M0: documentación inicial de análisis y planificación (`docs/*`), `CLAUDE.md`, `PROGRESS.md`.
 
 ### Cambiado
+- 2026-12-16 — `EditionPublisher` carga las afirmaciones antes de publicar (en M6, sin cargarlas, la puerta de afirmaciones clave sin respaldo no veía ninguna y dejaba pasar la publicación). Los servicios del pipeline leen composición, calidad y presupuesto de los ajustes editoriales en cada ejecución. Login y refresh rechazan a los usuarios bloqueados. En móvil estrecho la navegación de la cabecera se parte en dos filas. El aviso de presupuesto del bundle inicial sube de 350 a 360 kB (decisión del propietario).
 - 2026-12-16 — `ArticleWorkflow` no aprueba ni publica artículos con afirmaciones clave sin respaldo. Nuevas variables opcionales del Worker en `deploy/.env`: `AI_PROVIDER` (`Disabled` por defecto), `ANTHROPIC_API_KEY` y `AI_BUDGET_*`/`AI_MAX_ARTICLES_PER_DAY`. `PROGRESS.md`: se retiran líneas de M5 que se habían copiado por error en las secciones de M1–M4.
 - 2026-12-15 — `EditorialOptions` pasa de la API a `Application/Common` (la usan también los jobs) con la interfaz `IEditorialCalendar`. El log de peticiones se registra antes del manejador de excepciones, de modo que anota el código real (404, 422…) y no un 500 por cada excepción de dominio traducida. Nueva variable obligatoria `INGESTION_CONTACT_URL` (https) en `deploy/.env`; el CI la rellena.
 - 2026-12-15 — Tras entrar, la ruta por defecto es `/hoy` (antes `/perfil`). La navegación con sesión muestra Hoy · Biblioteca · Tu cuenta. El migrador del overlay `docker-compose.mailpit.yml` siembra la edición de demostración. Las factorías de pruebas de integración construyen sus hosts de uno en uno.

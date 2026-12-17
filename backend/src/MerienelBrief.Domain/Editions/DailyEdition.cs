@@ -66,6 +66,9 @@ public sealed class DailyEdition : AuditableEntity
 
     public DateTimeOffset? ArchivedAt { get; private set; }
 
+    /// <summary>Por qué se eligió cada pieza y por qué se dejaron fuera las demás (JSON; vacío si se compuso a mano).</summary>
+    public string? SelectionRationale { get; private set; }
+
     public IReadOnlyList<DailyEditionArticle> Articles => _articles;
 
     public static DailyEdition CreateDraft(Guid id, DateOnly editionDate, int number, EditionKind kind, string title, string? editorNote)
@@ -109,6 +112,26 @@ public sealed class DailyEdition : AuditableEntity
         }
 
         _articles.Add(new DailyEditionArticle(Id, article.Id, _articles.Count + 1, slot));
+    }
+
+    public void RecordRationale(string? rationaleJson) => SelectionRationale = string.IsNullOrWhiteSpace(rationaleJson) ? null : rationaleJson;
+
+    /// <summary>
+    /// Vuelve a componer una edición aún no publicada: la deja en borrador, sin piezas, con el tipo y la
+    /// nota indicados. Quien llama guarda antes de añadir las nuevas (la clave es edición + artículo).
+    /// </summary>
+    public void ResetComposition(EditionKind kind, string? editorNote)
+    {
+        if (Status is not (EditionStatus.Draft or EditionStatus.Ready))
+        {
+            throw new DomainException("edition_locked", "Una edición publicada o archivada no se recompone.");
+        }
+
+        _articles.Clear();
+        Kind = kind;
+        EditorNote = Text.Optional(editorNote, EditorNoteMaxLength, "editor_note");
+        SelectionRationale = null;
+        Status = EditionStatus.Draft;
     }
 
     public void MarkReady()

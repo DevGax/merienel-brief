@@ -127,8 +127,8 @@ public sealed partial class AccountService(
             return new LoginResult(LoginOutcome.InvalidCredentials);
         }
 
-        // Un bloqueo se responde igual que una contraseña incorrecta para no revelar que la cuenta existe.
-        if (await users.IsLockedOutAsync(user))
+        // Un bloqueo (por intentos o de un Admin) se responde igual que una contraseña incorrecta para no revelar que la cuenta existe.
+        if (user.BlockedAt is not null || await users.IsLockedOutAsync(user))
         {
             LogLockedOutAttempt(logger, user.Id);
             return new LoginResult(LoginOutcome.InvalidCredentials);
@@ -167,7 +167,7 @@ public sealed partial class AccountService(
         }
 
         var user = await users.FindByIdAsync(result.UserId.ToString());
-        if (user is null || await users.IsLockedOutAsync(user))
+        if (user is null || user.BlockedAt is not null || await users.IsLockedOutAsync(user))
         {
             await refreshTokens.RevokeAllAsync(result.UserId, null, cancellationToken);
             return (RefreshOutcome.Invalid, null);

@@ -72,8 +72,8 @@ Horas en zona editorial (`Europe/Madrid`, configurable).
 | 3 | `TriageJob` ✅ M6 | cada hora, al minuto 25 (`Scheduler:TriageCron`) | IA, en lotes de 10: sección, relevancia (0–1), aptitud y sensibilidad de las historias de las últimas 72 h y de los temas propuestos. Por debajo de `AI:Generation:MinRelevance` (0,5) se descarta aunque el modelo lo vea apto | Solo candidatos `Pending`/`Proposed`; se guarda la versión del prompt |
 | 4 | `GenerateArticlesJob` ✅ M6 | 15:00 y 19:00 (`Scheduler:GenerateCron`) | Por ejecución: 1 historia seleccionada (actualidad), 1 efeméride que se cumple en los próximos 2 días y 1 tema de fondo, con el límite de artículos por día. Hechos → redacción → verificación con citas (§5) | Artículo único por historia y por tema (índices únicos parciales); el candidato queda `Used` |
 | 5 | `EvaluateArticlesJob` ✅ M6 | cada hora, al minuto 40 (`Scheduler:EvaluateCron`) | Reglas + evaluación editorial con IA (prompt distinto del redactor) → decisión (§6) y transición con `ArticleWorkflow` | Solo artículos generados en `Processing`; al evaluarse salen de ese estado |
-| 6 | `PrepareEditionJob` | 21:00 (D-1) | Selecciona la edición de D | UNIQUE(`edition_date`); advisory lock por fecha |
-| 7 | `PublishEditionJob` | 00:00 (D) | Publica D y archiva la anterior **en una transacción** | Índice único parcial "solo una Published" |
+| 6 | `PrepareEditionJob` ✅ M7 | 21:00 (D-1, `Scheduler:PrepareEditionCron`) | Archiva lo caducado y compone la edición de D (§7) | Ejecución por disparo (ADR-025); UNIQUE(`edition_date`); todas las escrituras de ediciones bajo `pg_advisory_xact_lock(7400017)` |
+| 7 | `PublishEditionJob` ✅ M7 | 00:00 (D, `Scheduler:PublishEditionCron`) | Publica D y archiva la anterior **en una transacción**; si a las 21:00 no se preparó, la prepara en ese momento | Mismo cerrojo + índice único parcial "solo una Published"; publicar dos veces no duplica |
 | 8 | `CleanupJob` ✅ M5 | 03:30 (`Scheduler:CleanupCron`) | Purga `source_items` no usados > 30 d, clusters cerrados vacíos, `reading_sessions` > 90 d y refresh tokens caducados hace > 7 d (plazos en `Pipeline:*`) | Natural |
 
 ### 4.1 Ejecución en clúster (M5, ADR-025)
@@ -165,16 +165,20 @@ Umbrales iniciales (configurables, auditados): `≥ 0.85` y sin puertas ⇒ `App
   - `Rules`: las puntuaciones por criterio, las medidas, la decisión y los motivos.
 - Las transiciones quedan en `editorial_reviews`, con la puntuación y los motivos en las notas.
 
-## 7. Selección y publicación de la edición
+## 7. Selección y publicación de la edición (M7, ADR-029)
 
-- **Composición objetivo** (configurable): 6–8 piezas; 2–3 `News`, 3–4 `Explainer`, 1 `Brief`; máx. 2 por categoría; diversidad de categorías ≥ 5; tiempo total estimado 10–12 min.
-- **Algoritmo** (determinista, explicable, guardado en `selection_rationale`): ordenar candidatos `Approved` por (frescura para `News`, puntuación de calidad, diversidad marginal de categoría) con restricciones de composición.
-- **Mínimos**: ≥ 4 piezas y ≥ 1 `News` o, en su defecto, edición reducida.
-- **Alternativas cuando no hay suficiente contenido válido**, en este orden:
-  1. Completar con `Explainer` aprobados no publicados (reserva educativa; se mantiene un colchón objetivo de ≥ 10).
-  2. Publicar **edición reducida** (`kind = Reduced`, ≥ 3 piezas) con nota editorial.
-  3. Si ni eso: **mantener la edición anterior vigente** (`Fallback`) y alertar en admin. Nunca se publica contenido que no superó controles.
-- La edición preparada queda en `Ready` a las 21:00 para que un editor pueda revisarla; a las 00:00 se publica automáticamente si está `Ready`.
+- **Composición por defecto** (editable en `/admin/settings`, clave `editorial`): 4–6 piezas, mínimo reducido 3, máx. 2 por categoría, máx. 2 `News` y 1 `Brief`, tiempo total ≤ 720 s, `News` con ≤ 48 h. Se ajusta a la línea de ADR-013 (más fondo que actualidad) y es una decisión de producto revisable.
+- **Algoritmo** (`EditionComposer`, dominio, determinista): candidatos `Approved` no incluidos en otra edición, en este orden de prioridad:
+  1. efemérides que se cumplen ese día;
+  2. `News` frescas, por calidad;
+  3. reserva educativa (`Explainer` aprobados), por orden de llegada.
+  Se añade cada candidato que respete los límites; la primera pieza es la `lead`. Cada pieza y cada exclusión guardan su motivo en `daily_editions.selection_rationale` (`automatic`, `selected`, `excluded`, `expired`).
+- **Caducidad:** antes de componer se archivan (por `ArticleWorkflow`) las `News` de más de 48 h y las efemérides cuya fecha ya pasó.
+- **Mínimos y alternativas:**
+  1. ≥ 4 piezas → edición `Full`.
+  2. 3 piezas → `Reduced` con nota editorial; publicarla a mano exige confirmación explícita.
+  3. Menos → no se crea edición: se **mantiene la vigente** (respaldo), la ejecución queda `Skipped` con «Fallback» y el resumen de administración avisa. Nunca se publica contenido que no superó controles.
+- La edición preparada queda en `Ready` a las 21:00 para que un editor la revise, recomponga o cambie a mano (`PUT /admin/editions/{date}/articles`); a las 00:00 se publica si está `Ready`. Desde la administración solo se publica la edición de hoy.
 
 ## 8. Resiliencia
 

@@ -34,6 +34,14 @@ public sealed class SchedulerOptions
     [Required]
     public string EvaluateCron { get; set; } = "0 40 * * * ?";
 
+    /// <summary>Preparación de la edición de mañana a las 21:00, para que un editor pueda revisarla (CONTENT_PIPELINE §4).</summary>
+    [Required]
+    public string PrepareEditionCron { get; set; } = "0 0 21 * * ?";
+
+    /// <summary>Publicación de la edición del día a las 00:00 (hora editorial).</summary>
+    [Required]
+    public string PublishEditionCron { get; set; } = "0 0 0 * * ?";
+
     [Range(1, 300)]
     public int CheckinIntervalSeconds { get; set; } = 10;
 

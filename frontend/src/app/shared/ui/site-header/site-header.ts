@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import { AuthService } from '../../../core/auth/auth.service';
@@ -28,6 +28,11 @@ import { Wordmark } from '../wordmark/wordmark';
           <a routerLink="/perfil" routerLinkActive="active" ariaCurrentWhenActive="page"
             >Tu cuenta</a
           >
+          @if (isEditor()) {
+            <a routerLink="/admin" routerLinkActive="active" ariaCurrentWhenActive="page"
+              >Redacción</a
+            >
+          }
         } @else {
           <a routerLink="/concepto" routerLinkActive="active" ariaCurrentWhenActive="page"
             >El concepto</a
@@ -82,6 +87,8 @@ import { Wordmark } from '../wordmark/wordmark';
         row-gap: 0;
       }
       nav {
+        flex-wrap: wrap;
+        column-gap: var(--sp-1);
         inline-size: 100%;
         margin-inline-start: calc(-1 * var(--sp-2));
       }
@@ -106,4 +113,7 @@ import { Wordmark } from '../wordmark/wordmark';
 })
 export class SiteHeader {
   protected readonly auth = inject(AuthService);
+  protected readonly isEditor = computed(() =>
+    (this.auth.user()?.roles ?? []).some((r) => r === 'Editor' || r === 'Admin'),
+  );
 }

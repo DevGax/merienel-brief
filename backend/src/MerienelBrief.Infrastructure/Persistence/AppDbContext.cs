@@ -68,6 +68,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<AiUsageRecord> AiUsageRecords => Set<AiUsageRecord>();
 
+    public DbSet<Domain.Settings.EditorialSetting> EditorialSettings => Set<Domain.Settings.EditorialSetting>();
+
     /// <summary>Claves de Data Protection compartidas por todas las instancias (tokens de email y de restablecimiento).</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
@@ -103,6 +105,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             b.Property(u => u.DisplayName).HasMaxLength(80);
             b.Property(u => u.TimeZone).HasMaxLength(64).IsRequired();
             b.Property(u => u.PendingTimeZone).HasMaxLength(64);
+            b.Property(u => u.BlockedReason).HasMaxLength(500);
             b.Ignore(u => u.TimeZoneSchedule);
         });
         builder.Entity<AppRole>(b =>

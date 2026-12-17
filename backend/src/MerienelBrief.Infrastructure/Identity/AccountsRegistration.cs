@@ -62,6 +62,7 @@ public static class AccountsRegistration
         services.AddHostedService<EmailDispatcher>();
 
         services.AddScoped<RoleAdministration>();
+        services.AddScoped<AdminUsersService>();
         return services;
     }
 }

@@ -99,6 +99,13 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./features/library/library-page').then((m) => m.LibraryPage),
   },
+  // Mesa de redacción (M7): Editor y Admin (el rol se comprueba dentro, en el chunk perezoso).
+  {
+    path: 'admin',
+    data: { noindex: true },
+    canActivate: [authGuard],
+    loadChildren: () => import('./features/admin/admin.routes').then((m) => m.adminRoutes),
+  },
   {
     path: '**',
     title: 'Página no encontrada',

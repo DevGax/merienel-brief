@@ -6,6 +6,7 @@ using MerienelBrief.Domain.AI;
 using MerienelBrief.Domain.Jobs;
 using MerienelBrief.Domain.Sources;
 using MerienelBrief.Domain.Topics;
+using MerienelBrief.Application.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +16,7 @@ namespace MerienelBrief.Application.Pipeline;
 /// Triaje con IA (CONTENT_PIPELINE §4, job 3): decide sección, relevancia, aptitud y sensibilidad de las
 /// historias recientes y de los temas propuestos, en lotes. El umbral mínimo de relevancia es determinista.
 /// </summary>
-public sealed class TriageService(IAppDbContext db, IAIProvider ai, TimeProvider clock, IOptions<AiOptions> options)
+public sealed class TriageService(IAppDbContext db, IAIProvider ai, TimeProvider clock, EditorialSettingsStore editorialSettings)
 {
     private const int MaxItemsPerStory = 5;
     private const int ExcerptChars = 400;
@@ -24,7 +25,7 @@ public sealed class TriageService(IAppDbContext db, IAIProvider ai, TimeProvider
 
     public async Task<StepResult> RunAsync(Guid runId, CancellationToken cancellationToken)
     {
-        var settings = options.Value;
+        var settings = await editorialSettings.AiAsync(cancellationToken);
         if (settings.Provider == AiProviders.Disabled)
         {
             return AiSteps.Disabled();

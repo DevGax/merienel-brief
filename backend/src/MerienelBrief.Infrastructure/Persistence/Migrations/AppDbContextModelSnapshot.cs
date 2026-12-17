@@ -951,6 +951,10 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("published_at");
 
+                    b.Property<string>("SelectionRationale")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("selection_rationale");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1108,7 +1112,7 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
 
                     b.ToTable("content_generation_runs", "app", t =>
                         {
-                            t.HasCheckConstraint("ck_content_generation_runs_kind", "kind IN ('Ingest', 'Cluster', 'Cleanup', 'Triage', 'Generate', 'Evaluate')");
+                            t.HasCheckConstraint("ck_content_generation_runs_kind", "kind IN ('Ingest', 'Cluster', 'Cleanup', 'Triage', 'Generate', 'Evaluate', 'PrepareEdition', 'PublishEdition')");
 
                             t.HasCheckConstraint("ck_content_generation_runs_status", "status IN ('Running', 'Succeeded', 'PartiallySucceeded', 'Failed', 'Skipped')");
 
@@ -1398,6 +1402,40 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                     b.ToTable("reading_sessions", "app", t =>
                         {
                             t.HasCheckConstraint("ck_reading_sessions_kind", "kind IN ('DailyEdition', 'Archive')");
+                        });
+                });
+
+            modelBuilder.Entity("MerienelBrief.Domain.Settings.EditorialSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("key");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("ValueJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("value");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Key")
+                        .HasName("pk_editorial_settings");
+
+                    b.ToTable("editorial_settings", "app", t =>
+                        {
+                            t.HasCheckConstraint("ck_editorial_settings_version", "version > 0");
                         });
                 });
 
@@ -2052,6 +2090,15 @@ namespace MerienelBrief.Infrastructure.Persistence.Migrations
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer")
                         .HasColumnName("access_failed_count");
+
+                    b.Property<DateTimeOffset?>("BlockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("blocked_at");
+
+                    b.Property<string>("BlockedReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("blocked_reason");
 
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()

@@ -29,6 +29,15 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        // Valores por defecto de los ajustes editoriales (EditorialSettingsStore). La API también los lee
+        // para mostrarlos; solo el Worker registra el proveedor de IA y valida su configuración completa.
+        services.AddOptions<Application.AI.AiOptions>().Bind(configuration.GetSection(Application.AI.AiOptions.SectionName));
+        services.AddOptions<Application.Settings.EditionOptions>()
+            .Bind(configuration.GetSection(Application.Settings.EditionOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(o => o.ToRules().Problems().Count == 0, "Edition: reglas de composición incoherentes.")
+            .ValidateOnStart();
+
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<AuditingInterceptor>();
 

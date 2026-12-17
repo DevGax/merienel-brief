@@ -70,4 +70,25 @@ public sealed class DailyEditionTests
         Assert.Equal("empty_edition", Assert.Throws<DomainException>(edition.MarkReady).Code);
         Assert.Equal("invalid-transition", Assert.Throws<DomainException>(() => edition.Publish(Now)).Code);
     }
+
+    [Fact]
+    public void A_ready_edition_can_be_recomposed_but_a_published_one_cannot()
+    {
+        var edition = NewEdition();
+        edition.AddArticle(Approved(), EditionSlot.Lead);
+        edition.RecordRationale("{}");
+        edition.MarkReady();
+
+        edition.ResetComposition(EditionKind.Reduced, "Nota");
+
+        Assert.Empty(edition.Articles);
+        Assert.Equal(EditionStatus.Draft, edition.Status);
+        Assert.Equal(EditionKind.Reduced, edition.Kind);
+        Assert.Null(edition.SelectionRationale);
+
+        edition.AddArticle(Approved(), EditionSlot.Lead);
+        edition.MarkReady();
+        edition.Publish(Now);
+        Assert.Equal("edition_locked", Assert.Throws<DomainException>(() => edition.ResetComposition(EditionKind.Full, null)).Code);
+    }
 }

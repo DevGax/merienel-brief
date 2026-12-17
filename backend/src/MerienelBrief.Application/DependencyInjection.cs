@@ -19,6 +19,9 @@ public static class DependencyInjection
         services.AddScoped<ReadingService>();
         services.AddScoped<LibraryService>();
         services.AddScoped<EditionPublisher>();
+        services.AddScoped<EditionPreparationService>();
+        services.AddScoped<EditionScheduleService>();
+        services.AddScoped<Settings.EditorialSettingsStore>();
         services.AddScoped<Auditor>();
         services.AddScoped<JobRunLedger>();
         services.AddScoped<IngestionService>();
@@ -31,6 +34,10 @@ public static class DependencyInjection
         services.AddScoped<AdminSourcesService>();
         services.AddScoped<AdminPipelineService>();
         services.AddScoped<AuditLogQueries>();
+        services.AddScoped<AdminArticlesService>();
+        services.AddScoped<AdminEditionsService>();
+        services.AddScoped<AdminSettingsService>();
+        services.AddScoped<AdminOverviewService>();
         return services;
     }
 }
