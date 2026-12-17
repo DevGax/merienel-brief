@@ -1,12 +1,28 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { problemCode, problemOf } from '../../core/api/problem';
 import { ReadingApi } from '../../core/reading/reading-api';
-import { ArticleCard, Edition, readingMinutes } from '../../core/reading/reading.models';
+import {
+  ArchiveReadingPolicy,
+  ArticleCard,
+  Edition,
+  readingMinutes,
+} from '../../core/reading/reading.models';
 import { StoryCard, StoryCardData } from '../../shared/ui/story-card/story-card';
 
-/** Portada de la edición (docs/UX_UI.md §4.2): la misma para todos; el filtro solo cambia la vista. */
+/**
+ * Portada de la edición (docs/UX_UI.md §4.2): la misma para todos; el filtro solo cambia la vista.
+ * Con `fecha` (`/archivo/:fecha`, M8) muestra una edición pasada del archivo.
+ */
 @Component({
   selector: 'mb-edition-page',
   imports: [RouterLink, StoryCard],
@@ -17,9 +33,17 @@ import { StoryCard, StoryCardData } from '../../shared/ui/story-card/story-card'
 export class EditionPage {
   private readonly api = inject(ReadingApi);
 
+  /** Parámetro `/archivo/:fecha`; ausente en la edición de hoy. */
+  readonly fecha = input<string>();
+
   protected readonly edition = signal<Edition | null>(null);
   protected readonly state = signal<'loading' | 'ready' | 'empty' | 'error'>('loading');
   protected readonly filter = signal<string | null>(null);
+  protected readonly policy = signal<ArchiveReadingPolicy | null>(null);
+  protected readonly base = computed(() => {
+    const fecha = this.fecha();
+    return fecha ? `/archivo/${fecha}` : '/hoy';
+  });
 
   protected readonly categories = computed(() => {
     const seen = new Map<string, string>();
@@ -59,7 +83,7 @@ export class EditionPage {
   });
 
   constructor() {
-    void this.load();
+    effect(() => void this.load(this.fecha()));
   }
 
   protected card(card: ArticleCard): StoryCardData {
@@ -76,12 +100,23 @@ export class EditionPage {
     this.filter.update((current) => (current === slug ? null : slug));
   }
 
-  private async load(): Promise<void> {
+  private async load(fecha: string | undefined): Promise<void> {
+    this.state.set('loading');
+    this.filter.set(null);
     try {
-      this.edition.set(await this.api.edition());
+      if (fecha) {
+        const archived = await this.api.archiveEdition(fecha);
+        this.policy.set(archived.readingPolicy);
+        this.edition.set(archived);
+      } else {
+        this.edition.set(await this.api.edition());
+      }
       this.state.set('ready');
     } catch (error) {
-      this.state.set(problemCode(problemOf(error)) === 'no-edition' ? 'empty' : 'error');
+      const problem = problemOf(error);
+      this.state.set(
+        problemCode(problem) === 'no-edition' || problem?.status === 404 ? 'empty' : 'error',
+      );
     }
   }
 }

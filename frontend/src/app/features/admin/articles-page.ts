@@ -47,7 +47,7 @@ const FILTERS: (ArticleStatus | 'all')[] = [
     } @else if (loaded() && items().length === 0) {
       <p>No hay artículos en este estado.</p>
     } @else {
-      <div class="table-scroll">
+      <div class="table-scroll" role="region" aria-label="Tabla de artículos" tabindex="0">
         <table class="desk-table">
           <caption>
             {{

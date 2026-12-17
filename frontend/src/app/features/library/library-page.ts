@@ -2,14 +2,20 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { RouterLink } from '@angular/router';
 
 import { ReadingApi } from '../../core/reading/reading-api';
-import { LibraryItem, readingMinutes } from '../../core/reading/reading.models';
+import {
+  LibraryItem,
+  articleLink,
+  longDate,
+  readingMinutes,
+} from '../../core/reading/reading.models';
 import { CategoryKicker } from '../../shared/ui/category-kicker/category-kicker';
 
 type Tab = 'history' | 'saved';
 
 /**
  * Biblioteca (docs/UX_UI.md §4.6): historial y guardados, siempre consultables. Solo titulares y
- * resúmenes: abrir un artículo sigue las reglas de lectura del día.
+ * resúmenes: abrir un artículo sigue las reglas de lectura del día o, si su edición ya pasó, las
+ * del archivo (M8).
  */
 @Component({
   selector: 'mb-library-page',
@@ -64,8 +70,8 @@ type Tab = 'history' | 'saved';
                   [accent]="item.category.accentToken"
                 />
                 <h2>
-                  @if (item.inCurrentEdition) {
-                    <a [routerLink]="'/hoy/' + item.slug">{{ item.headline }}</a>
+                  @if (link(item); as href) {
+                    <a [routerLink]="href">{{ item.headline }}</a>
                   } @else {
                     {{ item.headline }}
                   }
@@ -78,8 +84,10 @@ type Tab = 'history' | 'saved';
                   } @else {
                     guardado el {{ date(item.at) }}
                   }
-                  @if (!item.inCurrentEdition) {
-                    · de una edición anterior
+                  @if (!item.inCurrentEdition && item.editionDate) {
+                    · edición del {{ day(item.editionDate) }}
+                  } @else if (!item.inCurrentEdition) {
+                    · ya no está publicado
                   }
                 </p>
               </li>
@@ -183,6 +191,14 @@ export class LibraryPage {
 
   protected minutes(item: LibraryItem): number {
     return readingMinutes(item.readingTimeSeconds);
+  }
+
+  protected link(item: LibraryItem): string | null {
+    return articleLink(item);
+  }
+
+  protected day(isoDate: string): string {
+    return longDate(isoDate);
   }
 
   protected date(value: string): string {

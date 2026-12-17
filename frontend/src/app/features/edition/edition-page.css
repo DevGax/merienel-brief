@@ -10,6 +10,16 @@
   border-bottom: var(--rule-strong);
 }
 
+.back {
+  margin: 0 0 var(--sp-4);
+  font-family: var(--font-sans);
+  font-size: var(--fs-ui);
+}
+
+.back a {
+  color: var(--c-ink-2);
+}
+
 .dateline {
   margin: 0 0 var(--sp-3);
   font-family: var(--font-sans);

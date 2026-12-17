@@ -37,6 +37,10 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .Validate(o => o.ToRules().Problems().Count == 0, "Edition: reglas de composición incoherentes.")
             .ValidateOnStart();
+        services.AddOptions<Application.Settings.ArchiveOptions>()
+            .Bind(configuration.GetSection(Application.Settings.ArchiveOptions.SectionName))
+            .Validate(o => Enum.IsDefined(o.ReadingPolicy), "Archive:ReadingPolicy no es válida.")
+            .ValidateOnStart();
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<AuditingInterceptor>();

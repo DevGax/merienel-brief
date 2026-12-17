@@ -16,13 +16,15 @@ import { problemCode, problemOf } from '../../core/api/problem';
 import { ActivityMonitor } from '../../core/reading/activity-monitor';
 import { ReaderSession } from '../../core/reading/reader-session';
 import { ReadingApi } from '../../core/reading/reading-api';
-import { Article, Question, readingMinutes } from '../../core/reading/reading.models';
+import { Article, Question, longDate, readingMinutes } from '../../core/reading/reading.models';
 import { CategoryKicker } from '../../shared/ui/category-kicker/category-kicker';
 import { ProseText } from '../../shared/ui/prose-text/prose-text';
 
 /**
  * Artículo de la edición (docs/UX_UI.md §4.3). Al abrirse inicia una sesión de lectura: el reloj
  * avanza solo mientras se lee. Al agotarse el tiempo, la sesión lleva a la pantalla de cierre.
+ * La misma página sirve el archivo (`/archivo/:fecha/:slug`, M8): allí solo hay sesión si la
+ * política del archivo comparte los diez minutos del día (`metered`).
  */
 @Component({
   selector: 'mb-article-page',
@@ -35,6 +37,8 @@ import { ProseText } from '../../shared/ui/prose-text/prose-text';
 export class ArticlePage {
   /** Parámetro de ruta `/hoy/:slug`. */
   readonly slug = input.required<string>();
+  /** Parámetro `/archivo/:fecha/:slug`; ausente en la edición del día. */
+  readonly fecha = input<string>();
 
   private readonly api = inject(ReadingApi);
   private readonly router = inject(Router);
@@ -45,6 +49,17 @@ export class ArticlePage {
   protected readonly saving = signal(false);
   protected readonly choices = signal<Record<string, number>>({});
   protected readonly answering = signal<string | null>(null);
+
+  /** Raíz de los enlaces de esta lectura: la edición de hoy o la edición del archivo. */
+  protected readonly base = computed(() => {
+    const fecha = this.fecha();
+    return fecha ? `/archivo/${fecha}` : '/hoy';
+  });
+  protected readonly backLabel = computed(() => {
+    const fecha = this.fecha();
+    return fecha ? `Edición del ${longDate(fecha)}` : 'Edición de hoy';
+  });
+  protected readonly metered = computed(() => this.article()?.metered ?? true);
 
   protected readonly minutes = computed(() =>
     readingMinutes(this.article()?.readingTimeSeconds ?? 0),
@@ -62,13 +77,13 @@ export class ArticlePage {
   private observer: IntersectionObserver | null = null;
 
   constructor() {
-    effect(() => void this.load(this.slug()));
+    effect(() => void this.load(this.slug(), this.fecha()));
     effect(() => {
       const end = this.end()?.nativeElement;
       this.observer?.disconnect();
       if (!end || typeof IntersectionObserver === 'undefined') return;
       this.observer = new IntersectionObserver((entries) => {
-        if (entries.some((e) => e.isIntersecting)) this.session.markReachedEnd();
+        if (entries.some((e) => e.isIntersecting) && this.metered()) this.session.markReachedEnd();
       });
       this.observer.observe(end);
     });
@@ -118,15 +133,22 @@ export class ArticlePage {
     }
   }
 
-  private async load(slug: string): Promise<void> {
+  private async load(slug: string, fecha: string | undefined): Promise<void> {
     this.state.set('loading');
     this.article.set(null);
     this.choices.set({});
     try {
-      const article = await this.api.article(slug);
+      const article = fecha ? await this.api.archiveArticle(slug) : await this.api.article(slug);
+      // Un enlace del archivo con una fecha que no es la de su edición se corrige sin recargar.
+      if (fecha && article.editionDate !== fecha) {
+        await this.router.navigateByUrl(`/archivo/${article.editionDate}/${article.slug}`, {
+          replaceUrl: true,
+        });
+        return;
+      }
       this.article.set(article);
       this.state.set('ready');
-      await this.session.start(article.id);
+      if (article.metered) await this.session.start(article.id);
     } catch (error) {
       const problem = problemOf(error);
       if (problemCode(problem) === 'daily-limit-reached') {

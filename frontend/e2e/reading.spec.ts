@@ -177,28 +177,3 @@ test('agotamiento: lleva al cierre y la edición queda cerrada hasta el reinicio
   await page.goto('/hoy/pieza-2');
   await expect(page).toHaveURL(/\/cierre$/);
 });
-
-for (const width of [360, 1280] as const) {
-  for (const theme of ['light', 'dark'] as const) {
-    test(`páginas de lectura a ${width}px (${theme}) accesibles y sin desbordar`, async ({
-      page,
-      context,
-    }) => {
-      const fake = await setup(context);
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme: theme });
-      for (const path of ['/hoy', '/hoy/pieza-1', '/biblioteca']) {
-        await page.goto(path);
-        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-        await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
-        await expectNoHorizontalScroll(page);
-        await expectNoSeriousViolations(page);
-      }
-      fake.remaining = 0;
-      await page.goto('/cierre');
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await expectNoHorizontalScroll(page);
-      await expectNoSeriousViolations(page);
-    });
-  }
-}

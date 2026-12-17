@@ -63,6 +63,7 @@ public static class AccountsRegistration
 
         services.AddScoped<RoleAdministration>();
         services.AddScoped<AdminUsersService>();
+        services.AddScoped<Seed.DevPipelineSeeder>();
         return services;
     }
 }

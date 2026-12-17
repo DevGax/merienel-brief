@@ -78,7 +78,8 @@ import { SectorDial } from '../../shared/ui/sector-dial/sector-dial';
       }
 
       <p class="links">
-        <a routerLink="/biblioteca">Tu biblioteca</a> · <a routerLink="/perfil">Tu cuenta</a>
+        <a routerLink="/biblioteca">Tu biblioteca</a> · <a routerLink="/archivo">El archivo</a> ·
+        <a routerLink="/perfil">Tu cuenta</a>
       </p>
     } @else if (failed()) {
       <p role="alert">No se ha podido cargar el resumen. Inténtalo de nuevo más tarde.</p>

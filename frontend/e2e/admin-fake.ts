@@ -58,6 +58,21 @@ export class AdminFake {
   edition: { status: 'ready' | 'published'; kind: 'full' | 'reduced'; pieces: string[] } | null =
     null;
   settingsVersion = 0;
+  readonly triggered: string[] = [];
+  readonly runs: {
+    id: string;
+    kind: string;
+    trigger: string;
+    triggeredBy: string | null;
+    idempotencyKey: string;
+    status: string;
+    startedAt: string;
+    finishedAt: string | null;
+    itemsIn: number;
+    itemsOut: number;
+    errorSummary: string;
+    details: string | null;
+  }[] = [];
   /** Simula que otro Admin guardó entre medias. */
   settingsConflict = false;
 
@@ -225,6 +240,7 @@ export class AdminFake {
       quality: { approveThreshold: 0.75, rejectThreshold: 0.5, autoApprove: false },
       budget: { dailyUsd: 5, monthlyUsd: 100, maxArticlesPerDay: 20 },
       generation: { newsPerRun: 3, ephemeridesPerRun: 2, evergreenPerRun: 2, minRelevance: 0.6 },
+      archive: { readingPolicy: 'sharedDailyBudget' },
     };
     return {
       values,
@@ -434,5 +450,108 @@ export class AdminFake {
       this.settingsVersion++;
       return r.fulfill({ json: this.settings() });
     });
+    await context.route(/\/api\/v1\/admin\/runs(\?.*)?$/, (r) => {
+      const job = new URL(r.request().url()).searchParams.get('job');
+      return r.fulfill({
+        json: { items: this.runs.filter((x) => !job || x.kind === job), nextCursor: null },
+      });
+    });
+    await context.route(/\/api\/v1\/admin\/jobs\/[^/]+\/trigger$/, (r) => {
+      const jobKey = r.request().url().split('/').at(-2)!;
+      const requestId = r.request().headers()['idempotency-key'] ?? 'sin-clave';
+      this.triggered.push(jobKey);
+      this.runs.unshift({
+        id: `run-${this.runs.length + 1}`,
+        kind: jobKey,
+        trigger: 'manual',
+        triggeredBy: 'u-admin',
+        idempotencyKey: `manual:${requestId}`,
+        status: 'succeeded',
+        startedAt: '2026-12-15T10:01:00Z',
+        finishedAt: '2026-12-15T10:01:02Z',
+        itemsIn: 4,
+        itemsOut: 4,
+        errorSummary: '',
+        details: null,
+      });
+      return r.fulfill({ status: 202, json: { jobKey, requestId, accepted: true } });
+    });
+    await context.route('**/api/v1/admin/ai/status', (r) => r.fulfill({ json: AI_STATUS }));
+    await context.route(/\/api\/v1\/admin\/audit-logs(\?.*)?$/, (r) =>
+      r.fulfill({
+        json: {
+          items: [
+            {
+              id: 1,
+              occurredAt: '2026-12-15T09:00:00Z',
+              actorId: 'u-admin',
+              actorRole: 'Admin',
+              action: 'settings.update',
+              entityType: 'settings',
+              entityId: 'editorial',
+              before: null,
+              after: '{"version":1}',
+              ip: '127.0.0.1',
+              correlationId: null,
+            },
+          ],
+          nextCursor: null,
+        },
+      }),
+    );
+    await context.route('**/api/v1/admin/sources', (r) =>
+      r.fulfill({
+        json: [
+          {
+            id: 'src-1',
+            name: 'Wikidata · efemérides',
+            connector: 'wikidataOnThisDay',
+            homepageUrl: 'https://www.wikidata.org/',
+            licenseType: 'cc0',
+            licenseVerifiedAt: '2026-12-01T10:00:00Z',
+            usageMode: 'summaryOnly',
+            isEnabled: true,
+            disabledReason: '',
+            lastSucceededAt: '2026-12-15T05:00:00Z',
+            consecutiveFailures: 0,
+            lastError: '',
+          },
+        ],
+      }),
+    );
+    await context.route(/\/api\/v1\/admin\/users(\?.*)?$/, (r) =>
+      r.fulfill({
+        json: {
+          items: [
+            {
+              id: 'u-1',
+              email: 'lectora@example.com',
+              displayName: 'Lectora',
+              role: 'Reader',
+              emailConfirmed: true,
+              blocked: false,
+              blockedReason: null,
+              createdAt: '2026-12-01T10:00:00Z',
+              lastLoginAt: '2026-12-15T08:00:00Z',
+            },
+          ],
+          nextCursor: null,
+        },
+      }),
+    );
   }
 }
+
+const AI_STATUS = {
+  spentTodayUsd: 0.42,
+  dailyBudgetUsd: 5,
+  spentMonthUsd: 3.1,
+  monthlyBudgetUsd: 100,
+  callsToday: 7,
+  failuresToday: 0,
+  budgetRefusalsToday: 0,
+  lastCallAt: '2026-12-15T05:10:00Z',
+  lastOutcome: 'succeeded',
+  todayByOperation: [{ operation: 'draft', calls: 4, failures: 0, costUsd: 0.3 }],
+  recentErrors: [],
+};

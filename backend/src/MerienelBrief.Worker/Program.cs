@@ -21,7 +21,7 @@ try
     builder.Services.AddApplication();
     builder.Services.AddInfrastructure(builder.Configuration);
     builder.Services.AddSourceConnectors(builder.Configuration);
-    builder.Services.AddAiProvider(builder.Configuration);
+    builder.Services.AddAiProvider(builder.Configuration, builder.Environment);
     builder.Services.AddMerienelScheduler(builder.Configuration, runJobs: true);
 
     // Al parar, espera a que terminen los jobs en curso (stop_grace_period en Compose).

@@ -44,7 +44,7 @@ Al llegar a 600 s: bloqueo de lectura de la edición, pantalla de cierre con art
 
 Siempre consultables: historial de lectura, guardados, listados de ediciones anteriores, titulares y resúmenes.
 
-**Política aceptada (ADR-005):** la lectura completa de artículos de ediciones anteriores **consume del mismo presupuesto diario de 600 s**. Motivo: la promesa de producto es "diez minutos al día"; un archivo con lectura ilimitada convertiría el producto en un consumo infinito por la puerta de atrás. La edición del día nunca aparece en el archivo hasta que deja de ser la vigente, de modo que el archivo no puede usarse para leer la edición de hoy sin límite. La política se implementa como configuración (`ArchiveReadingPolicy = SharedDailyBudget | Unlimited`) para poder cambiarla sin tocar el dominio.
+**Política aceptada (ADR-005):** la lectura completa de artículos de ediciones anteriores **consume del mismo presupuesto diario de 600 s**. Motivo: la promesa de producto es "diez minutos al día"; un archivo con lectura ilimitada convertiría el producto en un consumo infinito por la puerta de atrás. La edición del día nunca aparece en el archivo hasta que deja de ser la vigente, de modo que el archivo no puede usarse para leer la edición de hoy sin límite. La política se implementa como configuración (`ArchiveReadingPolicy = SharedDailyBudget | Unlimited`) para poder cambiarla sin tocar el dominio. Desde M8 la cambia un Admin en *Ajustes* (versionada y auditada; por defecto `Archive:ReadingPolicy`). Con `Unlimited`, el archivo se lee sin reloj y su cuestionario se puede contestar (ADR-030).
 
 ### 5.4 Selección compartida
 

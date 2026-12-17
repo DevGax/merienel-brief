@@ -25,7 +25,7 @@ const ROLE_LABELS: Record<Role, string> = { Reader: 'Lector', Editor: 'Editor', 
     @if (failed()) {
       <p role="alert">No se han podido cargar los usuarios.</p>
     } @else {
-      <div class="table-scroll">
+      <div class="table-scroll" role="region" aria-label="Tabla de usuarios" tabindex="0">
         <table class="desk-table">
           <thead>
             <tr>

@@ -1,6 +1,6 @@
 # Pipeline editorial y fuentes de contenido
 
-> Estado: **ingesta, agrupación y limpieza implementadas en M5** (§2.3, §4 jobs 1, 2 y 8, §4.1); triaje, generación, evaluación y publicación automáticas siguen siendo **propuesta** (M6–M8). Las licencias marcadas «verificada» se comprobaron en su aviso legal oficial el 2026-12-15; el resto son **candidatas** y no pueden habilitarse hasta su verificación (restricción en BD `ck_content_sources_enabled_requires_license`).
+> Estado: **ingesta, agrupación y limpieza implementadas en M5** (§2.3, §4 jobs 1, 2 y 8, §4.1); triaje, generación y evaluación en M6 y ediciones automáticas en M7. Desde M8, `--seed-dev-pipeline` y el proveedor `Scripted` permiten recorrer el pipeline entero sin red ni coste, en desarrollo y en la E2E (ADR-030). Las licencias marcadas «verificada» se comprobaron en su aviso legal oficial el 2026-12-15; el resto son **candidatas** y no pueden habilitarse hasta su verificación (restricción en BD `ck_content_sources_enabled_requires_license`).
 
 ## 1. Principio rector
 

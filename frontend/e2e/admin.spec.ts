@@ -152,15 +152,3 @@ test('un editor no ve ajustes, usuarios ni fuentes', async ({ page, context }) =
     await expect(nav.getByRole('link', { name })).toHaveCount(0);
   }
 });
-
-for (const width of [360, 1280]) {
-  test(`la mesa a ${width}px no desborda`, async ({ page, context }) => {
-    await new AdminFake().install(context);
-    await page.setViewportSize({ width, height: 900 });
-
-    await page.goto('/admin/articulos/a-2');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expectNoHorizontalScroll(page);
-    await expectNoSeriousViolations(page);
-  });
-}

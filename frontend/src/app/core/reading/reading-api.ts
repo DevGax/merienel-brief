@@ -1,31 +1,83 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from '../auth/auth.service';
 import {
   AnswerResult,
+  ArchiveEdition,
+  ArchiveEditionPage,
   Article,
   ClosingSummary,
   Edition,
   LibraryItem,
   OpenedSession,
   ReadingStatus,
+  SearchResponse,
 } from './reading.models';
+
+/** Vida máxima de una respuesta adelantada sin consumir: después se vuelve a pedir. */
+const PREFETCH_TTL_MS = 10_000;
 
 @Injectable({ providedIn: 'root' })
 export class ReadingApi {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
+  private readonly prefetched = new Map<string, { at: number; value: Promise<unknown> }>();
 
   edition(): Promise<Edition> {
-    return firstValueFrom(this.http.get<Edition>('/api/v1/editions/current'));
+    return this.take('edition', () =>
+      firstValueFrom(this.http.get<Edition>('/api/v1/editions/current')),
+    );
   }
 
   article(slug: string): Promise<Article> {
-    return firstValueFrom(
-      this.http.get<Article>(`/api/v1/editions/current/articles/${encodeURIComponent(slug)}`),
+    return this.take(`article:${slug}`, () =>
+      firstValueFrom(
+        this.http.get<Article>(`/api/v1/editions/current/articles/${encodeURIComponent(slug)}`),
+      ),
     );
+  }
+
+  /**
+   * Adelanta la edición (o un artículo) mientras se descarga el código de la ruta (docs/UX_UI.md
+   * §7): la página consume esa misma respuesta una sola vez. Leer no descuenta tiempo; solo la sesión.
+   */
+  prefetch(slug?: string | null): void {
+    const value = slug ? this.article(slug) : this.edition();
+    value.catch(() => undefined);
+    this.prefetched.set(slug ? `article:${slug}` : 'edition', { at: Date.now(), value });
+  }
+
+  private take<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const hit = this.prefetched.get(key);
+    this.prefetched.delete(key);
+    return hit && Date.now() - hit.at < PREFETCH_TTL_MS ? (hit.value as Promise<T>) : load();
+  }
+
+  archiveEditions(cursor?: string | null): Promise<ArchiveEditionPage> {
+    const params = cursor ? new HttpParams().set('cursor', cursor) : undefined;
+    return firstValueFrom(
+      this.http.get<ArchiveEditionPage>('/api/v1/archive/editions', { params }),
+    );
+  }
+
+  archiveEdition(date: string): Promise<ArchiveEdition> {
+    return firstValueFrom(
+      this.http.get<ArchiveEdition>(`/api/v1/archive/editions/${encodeURIComponent(date)}`),
+    );
+  }
+
+  archiveArticle(slug: string): Promise<Article> {
+    return firstValueFrom(
+      this.http.get<Article>(`/api/v1/archive/articles/${encodeURIComponent(slug)}`),
+    );
+  }
+
+  search(query: string, category?: string | null): Promise<SearchResponse> {
+    let params = new HttpParams().set('q', query);
+    if (category) params = params.set('category', category);
+    return firstValueFrom(this.http.get<SearchResponse>('/api/v1/search', { params }));
   }
 
   status(): Promise<ReadingStatus> {

@@ -22,6 +22,10 @@ import { Wordmark } from '../wordmark/wordmark';
       <nav aria-label="Principal">
         @if (auth.isAuthenticated()) {
           <a routerLink="/hoy" routerLinkActive="active" ariaCurrentWhenActive="page">Hoy</a>
+          <a routerLink="/archivo" routerLinkActive="active" ariaCurrentWhenActive="page"
+            >Archivo</a
+          >
+          <a routerLink="/buscar" routerLinkActive="active" ariaCurrentWhenActive="page">Buscar</a>
           <a routerLink="/biblioteca" routerLinkActive="active" ariaCurrentWhenActive="page"
             >Biblioteca</a
           >
@@ -80,8 +84,9 @@ import { Wordmark } from '../wordmark/wordmark';
       text-decoration: underline;
       text-decoration-thickness: 1px;
     }
-    /* Móvil estrecho: la navegación baja a su propia fila bajo la cabecera (sin encoger objetivos táctiles). */
-    @media (max-width: 30rem) {
+    /* Hasta tableta horizontal la navegación (hasta seis enlaces con la mesa) baja a su propia fila
+       bajo la cabecera, sin encoger objetivos táctiles. */
+    @media (max-width: 64rem) {
       .bar {
         flex-wrap: wrap;
         row-gap: 0;

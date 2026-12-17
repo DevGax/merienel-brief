@@ -243,7 +243,8 @@ mb-admin-shell.desk {
 
 @media (max-width: 52rem) {
   mb-admin-shell.desk {
-    grid-template-columns: 1fr;
+    /* minmax(0, …): una tabla ancha se desplaza dentro de .table-scroll, no ensancha la página. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-4);
   }
 

@@ -30,7 +30,7 @@ import {
     @if (failed()) {
       <p role="alert">No se han podido cargar las ediciones.</p>
     } @else {
-      <div class="table-scroll">
+      <div class="table-scroll" role="region" aria-label="Tabla de ediciones" tabindex="0">
         <table class="desk-table">
           <thead>
             <tr>

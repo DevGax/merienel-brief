@@ -170,7 +170,7 @@ public sealed class QuartzClusterTests(PipelineApiFactory factory) : IAsyncLifet
         services.AddSingleton<IConfiguration>(configuration);
         services.AddApplication();
         services.AddInfrastructure(configuration);
-        services.AddAiProvider(configuration);
+        services.AddAiProvider(configuration, new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = Microsoft.Extensions.Hosting.Environments.Development });
         services.AddMerienelScheduler(configuration, runJobs: true, o =>
         {
             o.InstanceId = instanceId;

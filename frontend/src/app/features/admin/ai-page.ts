@@ -51,58 +51,67 @@ import { AiStatus, dateTime, usd } from './admin.models';
       </div>
 
       <h2>Hoy por operación</h2>
-      <table class="desk-table">
-        <thead>
-          <tr>
-            <th scope="col">Operación</th>
-            <th scope="col" class="num">Llamadas</th>
-            <th scope="col" class="num">Con error</th>
-            <th scope="col" class="num">Coste</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (o of s.todayByOperation; track o.operation) {
+      <div
+        class="table-scroll"
+        role="region"
+        aria-label="Tabla de llamadas por operación"
+        tabindex="0"
+      >
+        <table class="desk-table">
+          <thead>
             <tr>
-              <th scope="row">{{ o.operation }}</th>
-              <td class="num">{{ o.calls }}</td>
-              <td class="num">{{ o.failures }}</td>
-              <td class="num">{{ money(o.costUsd) }}</td>
+              <th scope="col">Operación</th>
+              <th scope="col" class="num">Llamadas</th>
+              <th scope="col" class="num">Con error</th>
+              <th scope="col" class="num">Coste</th>
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="4">Sin llamadas hoy.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (o of s.todayByOperation; track o.operation) {
+              <tr>
+                <th scope="row">{{ o.operation }}</th>
+                <td class="num">{{ o.calls }}</td>
+                <td class="num">{{ o.failures }}</td>
+                <td class="num">{{ money(o.costUsd) }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4">Sin llamadas hoy.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
 
       <h2>Últimos errores</h2>
-      <table class="desk-table">
-        <thead>
-          <tr>
-            <th scope="col">Cuándo</th>
-            <th scope="col">Operación</th>
-            <th scope="col">Resultado</th>
-            <th scope="col">Código</th>
-            <th scope="col">Modelo</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (e of s.recentErrors; track $index) {
+      <div class="table-scroll" role="region" aria-label="Tabla de últimos errores" tabindex="0">
+        <table class="desk-table">
+          <thead>
             <tr>
-              <td>{{ when(e.at) }}</td>
-              <td>{{ e.operation }}</td>
-              <td>{{ e.outcome }}</td>
-              <td>{{ e.errorCode || '—' }}</td>
-              <td>{{ e.model }}</td>
+              <th scope="col">Cuándo</th>
+              <th scope="col">Operación</th>
+              <th scope="col">Resultado</th>
+              <th scope="col">Código</th>
+              <th scope="col">Modelo</th>
             </tr>
-          } @empty {
-            <tr>
-              <td colspan="5">Sin errores recientes.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            @for (e of s.recentErrors; track $index) {
+              <tr>
+                <td>{{ when(e.at) }}</td>
+                <td>{{ e.operation }}</td>
+                <td>{{ e.outcome }}</td>
+                <td>{{ e.errorCode || '—' }}</td>
+                <td>{{ e.model }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5">Sin errores recientes.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     } @else if (failed()) {
       <p role="alert">No se ha podido cargar el estado de la IA.</p>
     } @else {

@@ -29,6 +29,7 @@ public sealed class AiBoundaryTests(PostgresApiFactory factory)
     [Theory]
     [InlineData("Disabled")]
     [InlineData("Anthropic")]
+    [InlineData("Scripted")]
     public void The_worker_composition_resolves_the_whole_pipeline(string provider)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = "Testing" });
@@ -42,7 +43,7 @@ public sealed class AiBoundaryTests(PostgresApiFactory factory)
         builder.Services.AddApplication();
         builder.Services.AddInfrastructure(builder.Configuration);
         builder.Services.AddSourceConnectors(builder.Configuration);
-        builder.Services.AddAiProvider(builder.Configuration);
+        builder.Services.AddAiProvider(builder.Configuration, builder.Environment);
         builder.Services.AddMerienelScheduler(builder.Configuration, runJobs: true);
 
         using var services = builder.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
@@ -52,5 +53,35 @@ public sealed class AiBoundaryTests(PostgresApiFactory factory)
         Assert.IsType<BudgetGuardedAIProvider>(scope.ServiceProvider.GetRequiredService<IAIProvider>());
         var options = scope.ServiceProvider.GetRequiredService<IOptions<AiOptions>>().Value;
         Assert.Equal((provider, "medium", "claude-opus-5-5"), (options.Provider, options.For(Domain.AI.AiOperation.Triage).Effort, options.For(Domain.AI.AiOperation.Draft).Model));
+    }
+
+    [Fact]
+    public async Task The_scripted_provider_never_starts_in_production()
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Production });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["AI:Provider"] = AiProviders.Scripted });
+        builder.Services.AddAiProvider(builder.Configuration, builder.Environment);
+        using var host = builder.Build();
+
+        var error = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("Scripted", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_scripted_provider_answers_without_network_or_cost()
+    {
+        var scripted = new ScriptedAIProvider();
+        var docs = new[] { new AiDocument("d1", "El acueducto de Segovia", "El acueducto de Segovia conserva 167 arcos.") };
+
+        var draft = await scripted.GenerateJsonAsync(
+            new AiRequest(Domain.AI.AiOperation.Draft, "v", "s", "i", docs, null), "{}", TestContext.Current.CancellationToken);
+        var parsed = System.Text.Json.JsonSerializer.Deserialize<DraftOutput>(draft.Value!, System.Text.Json.JsonSerializerOptions.Web)!;
+        Assert.Null(AiOutputRules.Draft(parsed));
+        Assert.Equal("El acueducto de Segovia", parsed.Headline);
+        Assert.Equal(AiUsage.None, draft.Usage);
+
+        var verified = await scripted.GenerateWithCitationsAsync(
+            new AiRequest(Domain.AI.AiOperation.VerifyClaims, "v", "s", "[C1] El acueducto tiene 167 arcos.", docs, null), TestContext.Current.CancellationToken);
+        Assert.Contains(verified.Value!, b => b.Citations.Count == 1);
     }
 }

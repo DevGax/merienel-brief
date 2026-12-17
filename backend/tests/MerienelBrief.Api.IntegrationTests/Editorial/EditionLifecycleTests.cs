@@ -115,6 +115,9 @@ public sealed class EditionLifecycleTests(PipelineApiFactory factory) : IAsyncLi
         var (client, _) = await factory.ClientWithRoleAsync(SystemRoles.Editor);
         var url = $"/api/v1/admin/editions/{today:yyyy-MM-dd}/publish";
 
+        // La auditoría no se borra entre pruebas y otra de esta clase también publica hoy: solo cuentan las filas nuevas.
+        var auditBefore = await factory.WithDbAsync(db => db.AuditLogs.MaxAsync(a => (long?)a.Id)) ?? 0;
+
         // Cuatro desde la mesa y cuatro como lo haría el job (directo al publicador), todos a la vez.
         var viaApi = Enumerable.Range(0, 4).Select(async _ => await Read<AdminPublishResult>(await client.PostAsJsonAsync(url, new PublishEditionRequest(false), Json, Ct))).ToList();
         var direct = Enumerable.Range(0, 4).Select(_ => PublishDirectAsync(prepared.EditionId!.Value)).ToList();
@@ -129,7 +132,7 @@ public sealed class EditionLifecycleTests(PipelineApiFactory factory) : IAsyncLi
             var publishReviews = await db.EditorialReviews.Where(r => r.Action == ReviewAction.Publish).GroupBy(r => r.ArticleId).Select(g => g.Count()).ToListAsync();
             Assert.Equal(4, publishReviews.Count);
             Assert.All(publishReviews, c => Assert.Equal(1, c));
-            Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Action == "edition.publish" && a.EntityId == today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) +
+            Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Id > auditBefore && a.Action == "edition.publish" && a.EntityId == today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) +
                 jobs.Count(o => o == PublishOutcome.Published));
         });
     }

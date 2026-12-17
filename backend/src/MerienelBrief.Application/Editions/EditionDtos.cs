@@ -32,9 +32,12 @@ public sealed record QuestionDto(Guid Id, int Position, string Prompt, IReadOnly
 
 public sealed record AnswerResultDto(int SelectedOption, bool IsCorrect, int CorrectOption, string Explanation);
 
+/// <param name="Metered">Si leerlo consume de los diez minutos del día (siempre en la edición vigente; en el archivo, según la política).</param>
 public sealed record ArticleDto(
     Guid Id,
     Guid EditionId,
+    DateOnly EditionDate,
+    bool Metered,
     string Slug,
     ArticleKind Kind,
     string Headline,

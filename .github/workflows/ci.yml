@@ -76,8 +76,12 @@ jobs:
           sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" deploy/.env
           sed -i "s|^JWT_SIGNING_KEY=.*|JWT_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')|" deploy/.env
           sed -i "s|^INGESTION_CONTACT_URL=.*|INGESTION_CONTACT_URL=https://github.com/${{ github.repository }}|" deploy/.env
-      - name: Levantar el stack (API, Worker, web, PostgreSQL, Mailpit)
-        run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml up -d --build --wait
+          # Admin de la E2E del pipeline (flujo 13): contraseña aleatoria, enmascarada en los logs.
+          E2E_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$E2E_ADMIN_PASSWORD"
+          printf 'E2E_ADMIN_EMAIL=admin.e2e@example.com\nE2E_ADMIN_PASSWORD=%s\n' "$E2E_ADMIN_PASSWORD" | tee -a deploy/.env >> "$GITHUB_ENV"
+      - name: Levantar el stack (API, Worker con IA guionizada, web, PostgreSQL, Mailpit)
+        run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml -f deploy/docker-compose.e2e.yml up -d --build --wait
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -93,7 +97,7 @@ jobs:
           CI: 'true'
       - name: Logs del stack
         if: failure()
-        run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml logs --no-color
+        run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml -f deploy/docker-compose.e2e.yml logs --no-color
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -102,7 +106,7 @@ jobs:
           retention-days: 7
       - name: Parar el stack
         if: always()
-        run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml down -v
+        run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml -f deploy/docker-compose.e2e.yml down -v
 
   secrets:
     name: Escaneo de secretos

@@ -1,0 +1,19 @@
+# Solo E2E del stack completo (flujo 13, M8), encima de docker-compose.mailpit.yml. Nunca en producción:
+# la API rechaza --seed-dev-pipeline en Production y el Worker no arranca con AI:Provider=Scripted en
+# Production. El proveedor guionizado responde sin red ni coste; nada sale a Anthropic.
+# Uso (con E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWORD en deploy/.env, contraseña aleatoria de un solo uso):
+#   docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml \
+#     -f deploy/docker-compose.e2e.yml up -d --build --wait
+services:
+  migrator:
+    # La edición de demostración se siembra con fecha de ayer: la de hoy la genera y publica el pipeline.
+    command: ["--migrate", "--seed-dev-edition", "--seed-dev-pipeline"]
+    environment:
+      DevSeed__EditionDaysAgo: "1"
+      DevSeed__AdminEmail: ${E2E_ADMIN_EMAIL:?Falta E2E_ADMIN_EMAIL}
+      DevSeed__AdminPassword: ${E2E_ADMIN_PASSWORD:?Falta E2E_ADMIN_PASSWORD}
+
+  worker:
+    environment:
+      DOTNET_ENVIRONMENT: Staging
+      AI__Provider: Scripted

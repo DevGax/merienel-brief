@@ -17,10 +17,11 @@ Público                          Privado (Reader)                         Admin
 /concepto         los 10 min     /hoy/:slug        artículo                /admin/articulos   cola de revisión
 /entrar           login          /cierre           pantalla de cierre      /admin/articulos/:id
 /registro         alta           /archivo          ediciones anteriores    /admin/ediciones
-/verificar        email          /archivo/:fecha                           /admin/fuentes
-/recuperar        reset          /buscar                                   /admin/categorias
-/privacidad                      /biblioteca       historial + guardados   /admin/ejecuciones
-/terminos                        /perfil           cuenta + preferencias   /admin/ia
+/verificar        email          /archivo/:fecha   edición archivada       /admin/fuentes
+/recuperar        reset          /archivo/:fecha/:slug  artículo archivado /admin/categorias
+/privacidad                      /buscar           búsqueda (?q=&categoria=) /admin/ejecuciones
+/terminos                        /biblioteca       historial + guardados   /admin/ia
+                                 /perfil           cuenta + preferencias
                                                                            /admin/ajustes
                                                                            /admin/usuarios
                                                                            /admin/auditoria
@@ -63,6 +64,20 @@ Composición de "contraportada": el sector de 60° completado, «Has completado 
 ### 4.6 Archivo / Biblioteca / Búsqueda
 Lista cronológica de ediciones (fecha + titular principal); dentro, las tarjetas. Biblioteca con pestañas *Historial* y *Guardados*. Búsqueda que muestra titulares y resúmenes; abrir un artículo de archivo sigue la política de archivo.
 
+Implementado en M8:
+- **Archivo** (`/archivo`):
+  - Ediciones pasadas paginadas («Ediciones anteriores»), con una frase que dice la política vigente.
+  - La edición archivada reutiliza la portada (`/archivo/:fecha`), con «← Archivo» y la política en la línea de metadatos.
+  - El artículo archivado reutiliza la página de lectura, con la nota «Del archivo…». Solo abre sesión y reloj si la política lo pide (`metered`).
+  - «Siguiente» se queda dentro de esa edición.
+- **Búsqueda** (`/buscar`):
+  - Formulario `role="search"` con caja y sección. La consulta vive en la URL: se comparte y «Atrás» la recupera.
+  - Los resultados se anuncian con `aria-live`.
+  - Cada resultado enlaza a `/hoy/…` o a su edición del archivo y dice cuál es.
+- **Biblioteca:** cada pieza enlaza a su edición (hoy o archivo), o indica que ya no está publicada.
+- **Cabecera:** enlaces *Archivo* y *Buscar*. Hasta 64 rem la navegación baja a su propia fila.
+- **Cierre:** enlace al archivo.
+
 ### 4.7 Perfil y preferencias
 Nombre, email, zona horaria (con aviso de que el cambio aplica mañana), categorías favoritas (para filtros), tema (sistema/claro/oscuro), tamaño de letra, movimiento reducido, exportar datos, borrar cuenta.
 
@@ -81,6 +96,26 @@ Misma identidad pero en modo "mesa de redacción": densidad mayor, tipografía I
 
 Puntos de corte: 360 (mínimo), 600, 900, 1200, 1600. Móvil primero; la portada pasa de rejilla asimétrica a una columna con jerarquía mantenida. Objetivos táctiles ≥ 44 px.
 
+Desde M8, `e2e/matrix.spec.ts` comprueba cada pantalla del lector y de la mesa a 360/768/1280/1920 px, en claro y oscuro, sin scroll horizontal y sin violaciones graves de axe. La matriz encontró y corrigió tres fallos:
+- La cabecera desbordaba a 768 px.
+- La rejilla de la mesa en móvil se ensanchaba con la tabla más ancha; ahora es `minmax(0, 1fr)`.
+- Las tablas desplazables no se alcanzaban con el teclado; ahora son regiones con nombre y `tabindex="0"`.
+
 ## 7. Rendimiento
 
 Presupuesto inicial: JS inicial ≤ 200 kB gzip en la zona privada, LCP < 2,5 s en 4G, fuentes con `font-display: swap` y preload de la variable principal, imágenes responsive (AVIF/WebP) con dimensiones fijas.
+
+Medido en M8 con `e2e/performance.spec.ts`, en «Slow 4G» con CPU 4×:
+
+| Medida | Resultado | Presupuesto |
+|---|---|---|
+| LCP de `/` | ~0,9 s | < 2,5 s |
+| LCP de `/hoy` | 2,3–2,4 s | < 2,5 s |
+| LCP de un artículo | 2,3–2,4 s | < 2,5 s |
+| JS que carga `/hoy` | 114 kB gzip | ≤ 200 kB |
+
+Lo que se cambió para cumplirlo:
+- **Fuentes:** solo se precarga Newsreader (la principal). Inter competía con el JS inicial.
+- **Ruta de lectura:** al entrar, el guard empieza a bajar el código de la ruta mientras se restaura la sesión y, si queda tiempo, pide los datos a la vez que el código.
+
+Siguiente palanca si hiciera falta: subconjuntos de las fuentes. La itálica de Newsreader (147 kB) se descarga en todas las páginas porque la usa el pie.

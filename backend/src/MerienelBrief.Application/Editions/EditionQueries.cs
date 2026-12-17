@@ -32,23 +32,30 @@ public sealed class EditionQueries(IAppDbContext db, ReadingClock readingClock)
         var edition = await CurrentEdition().SingleOrDefaultAsync(cancellationToken);
         var article = edition is null
             ? null
-            : await db.Articles.AsNoTracking()
-                .Include(a => a.Sections)
-                .Include(a => a.Sources)
-                .Include(a => a.Questions)
-                .AsSplitQuery()
-                .SingleOrDefaultAsync(a => a.Slug == slug && edition.Articles.Select(e => e.ArticleId).Contains(a.Id), cancellationToken);
+            : await ArticleInEditionAsync(slug, edition.Articles.Select(e => e.ArticleId).ToList(), cancellationToken);
         if (edition is null || article is null)
         {
             throw new NotFoundException("article-not-in-edition", "El artículo no está en la edición de hoy.");
         }
 
+        await EnsureTimeLeftAsync(userId, cancellationToken);
+        return await BuildArticleAsync(userId, edition.Id, edition.EditionDate, edition.PublishedAt!.Value, article, metered: true, cancellationToken);
+    }
+
+    /// <exception cref="DomainException"><c>daily-limit-reached</c> si se han agotado los diez minutos.</exception>
+    internal async Task EnsureTimeLeftAsync(Guid userId, CancellationToken cancellationToken)
+    {
         var status = await readingClock.StatusAsync(userId, cancellationToken);
         if (status.State == ReadingState.Exhausted)
         {
             throw new DomainException("daily-limit-reached", "Has completado tus diez minutos de hoy.");
         }
+    }
 
+    /// <summary>Cuerpo de un artículo de una edición publicada (vigente o archivada), con lo propio del lector.</summary>
+    internal async Task<ArticleDto> BuildArticleAsync(
+        Guid userId, Guid editionId, DateOnly editionDate, DateTimeOffset editionPublishedAt, Article article, bool metered, CancellationToken cancellationToken)
+    {
         var category = await db.Categories.AsNoTracking()
             .Where(c => c.Id == article.CategoryId)
             .Select(c => new CategoryRefDto(c.Id, c.Slug, c.Name, c.AccentToken))
@@ -59,14 +66,16 @@ public sealed class EditionQueries(IAppDbContext db, ReadingClock readingClock)
             .ToDictionaryAsync(a => a.QuestionId, cancellationToken);
         var saved = await db.SavedArticles.AnyAsync(s => s.UserId == userId && s.ArticleId == article.Id, cancellationToken);
 
-        var cards = await CardsAsync(userId, edition.Id, cancellationToken);
+        var cards = await CardsAsync(userId, editionId, cancellationToken);
         var position = cards.Single(c => c.Id == article.Id).Position;
         var next = cards.Where(c => c.Position > position && !c.Read).MinBy(c => c.Position)
             ?? cards.Where(c => c.Position < position && !c.Read).MinBy(c => c.Position);
 
         return new ArticleDto(
             article.Id,
-            edition.Id,
+            editionId,
+            editionDate,
+            metered,
             article.Slug,
             article.Kind,
             article.Headline,
@@ -76,7 +85,7 @@ public sealed class EditionQueries(IAppDbContext db, ReadingClock readingClock)
             article.Context,
             article.KeyFacts,
             article.ReadingTimeSeconds,
-            article.PublishedAt ?? edition.PublishedAt!.Value,
+            article.PublishedAt ?? editionPublishedAt,
             category,
             article.Sections.OrderBy(s => s.Position).Select(s => new SectionDto(s.Position, s.Heading, s.BodyMarkdown)).ToList(),
             article.Sources.OrderBy(s => s.Position).Select(s => new SourceDto(s.Position, s.Role, s.Publisher, s.CitedTitle, s.CitedUrl, s.AccessedAt)).ToList(),
@@ -90,6 +99,15 @@ public sealed class EditionQueries(IAppDbContext db, ReadingClock readingClock)
             next);
     }
 
+    /// <summary>Artículo con secciones, fuentes y preguntas, si está en la edición indicada.</summary>
+    internal Task<Article?> ArticleInEditionAsync(string slug, IEnumerable<Guid> articleIds, CancellationToken cancellationToken) =>
+        db.Articles.AsNoTracking()
+            .Include(a => a.Sections)
+            .Include(a => a.Sources)
+            .Include(a => a.Questions)
+            .AsSplitQuery()
+            .SingleOrDefaultAsync(a => a.Slug == slug && articleIds.Contains(a.Id), cancellationToken);
+
     /// <summary>Identificador de la edición vigente si contiene el artículo.</summary>
     public Task<Guid?> CurrentEditionIdContainingAsync(Guid articleId, CancellationToken cancellationToken) =>
         CurrentEdition()
@@ -97,10 +115,17 @@ public sealed class EditionQueries(IAppDbContext db, ReadingClock readingClock)
             .Select(e => (Guid?)e.Id)
             .SingleOrDefaultAsync(cancellationToken);
 
+    /// <summary>Edición archivada (publicada antes) que contiene el artículo, si la hay.</summary>
+    public Task<Guid?> ArchivedEditionIdContainingAsync(Guid articleId, CancellationToken cancellationToken) =>
+        db.DailyEditions.AsNoTracking()
+            .Where(e => e.Status == EditionStatus.Archived && e.PublishedAt != null && e.Articles.Any(a => a.ArticleId == articleId))
+            .Select(e => (Guid?)e.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
     private IQueryable<DailyEdition> CurrentEdition() =>
         db.DailyEditions.AsNoTracking().Include(e => e.Articles).Where(e => e.Status == EditionStatus.Published);
 
-    private async Task<List<ArticleCardDto>> CardsAsync(Guid userId, Guid editionId, CancellationToken cancellationToken)
+    internal async Task<List<ArticleCardDto>> CardsAsync(Guid userId, Guid editionId, CancellationToken cancellationToken)
     {
         var rows = await (
                 from ea in db.DailyEditions.AsNoTracking().Where(e => e.Id == editionId).SelectMany(e => e.Articles)
