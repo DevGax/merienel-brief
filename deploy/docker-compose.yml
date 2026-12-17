@@ -45,7 +45,8 @@ x-hardened: &hardened
 
 services:
   postgres:
-    image: postgres:17.12-alpine3.24
+    build: { context: ./postgres }
+    image: merienel/postgres:local
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Falta POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER:?Falta POSTGRES_USER}
@@ -139,7 +140,8 @@ services:
   # carpeta debe pertenecer al usuario 70 (postgres en Alpine): install -d -o 70 -g 70 -m 700 deploy/backups
   backup:
     <<: *hardened
-    image: postgres:17.12-alpine3.24
+    build: { context: ./postgres }
+    image: merienel/postgres:local
     user: "70:70"
     entrypoint: ["/bin/sh", "/backup/backup-loop.sh"]
     environment:

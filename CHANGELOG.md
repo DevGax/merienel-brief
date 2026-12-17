@@ -50,7 +50,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Las sesiones abiertas antes de actualizar conservan su caducidad actual.
 
 ### Corregido
-- 2026-12-17 — Trivy bloqueaba la imagen web con 20 CVE altas con arreglo publicado: busybox y openssl de Alpine, y en el binario de Caddy 2.11.9 oficial Go 1.27.3, `golang.org/x/net` 0.60.0 y `klauspost/compress` 1.20.1. Ahora Caddy 2.11.9 se compila desde su código con Go 1.27.5 y dependencias corregidas, y los paquetes de Alpine se actualizan en la imagen. El escaneo revisa todas las imágenes antes de fallar.
+- 2026-12-17 — Trivy bloqueaba la imagen web con 20 CVE altas con arreglo publicado: busybox y openssl de Alpine, y en el binario de Caddy 2.11.9 oficial Go 1.27.3, `golang.org/x/net` 0.60.0 y `klauspost/compress` 1.20.1. Ahora Caddy 2.11.9 se compila desde su código con Go 1.27.5 y dependencias corregidas, y los paquetes de Alpine se actualizan en la imagen. El escaneo revisa todas las imágenes antes de fallar, y así salió también la de PostgreSQL oficial: busybox y un `gosu` compilado con Go 1.24.6 (una CVE crítica y 30 altas). Ahora `postgres` y `backup` usan `merienel/postgres:local` (`deploy/postgres/Dockerfile`), que actualiza los paquetes de Alpine y recompila gosu 1.20 con Go 1.27.5.
 - 2026-12-17 — La E2E de conflicto de ajustes escribía antes de que terminara la recarga y fallaba de forma intermitente en CI.
 - 2026-12-17 — El guard de lectura ya no consulta el estado antes de restaurar la sesión (antes, en carga en frío, dejaba pasar sin comprobar el agotamiento).
 - 2026-12-17 — La cabecera desbordaba a 768 px, la mesa a 360 px, y las tablas desplazables no eran accesibles con teclado.

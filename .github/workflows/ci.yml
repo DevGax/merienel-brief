@@ -102,7 +102,7 @@ jobs:
       - name: Escaneo de imágenes (Trivy)
         run: |
           status=0
-          for image in merienel/api:local merienel/worker:local merienel/web:local postgres:17.12-alpine3.24; do
+          for image in merienel/api:local merienel/worker:local merienel/web:local merienel/postgres:local; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
               ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
               image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$image" \
