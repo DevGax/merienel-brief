@@ -10,7 +10,41 @@ _Última actualización: 2026-12-16_
 | M3 — Autenticación y cuentas | **Completado** y fusionado en `main` (PR #3) |
 | M4 — Lectura y límite de diez minutos | **Completado** y fusionado en `main` (PR #4) |
 | M5 — Quartz, fuentes e ingesta | **Completado** y fusionado en `main` (PR #5). Fuentes A: EC, Eurostat y Wikidata (ADR-027) |
-| M6 — Pipeline de IA y calidad editorial | **Completado en local** con `FakeAIProvider` (rama `feature/m6-generacion`), pendiente de revisión y commit del propietario. **Falta la ejecución real controlada**, que necesita presupuesto aprobado y credenciales |
+| M6 — Pipeline de IA y calidad editorial | **Completado** y fusionado en `main` (PR #6) con `FakeAIProvider`. **La ejecución real controlada queda aplazada** por decisión del propietario (coste) |
+| M7 — Ediciones diarias y administración editorial | **Completado en local** (rama `feature/m7-revision-editorial`), pendiente de revisión y commit del propietario |
+
+## M7 — Ediciones diarias y administración editorial (rama `feature/m7-revision-editorial`)
+
+### Implementado y verificado
+- **Dominio:** `EditionComposer` (reglas de composición, prioridades, motivos), `DailyEdition.RecordRationale`/`ResetComposition`, `Article.Edit` y `ArticleWorkflow.RecordEdit`, `EditorialSetting` versionado, `JobKind.PrepareEdition`/`PublishEdition`.
+- **Aplicación:** `EditionPreparationService` y `EditionScheduleService` (caducidad, composición, reducida, respaldo), `EditionPublisher` con cerrojo global y afirmaciones cargadas, `EditorialSettingsStore` leído por todo el pipeline, servicios de administración de artículos, ediciones, ajustes y resumen.
+- **Infraestructura:** jobs Quartz `prepare-edition` (21:00) y `publish-edition` (00:00), `AdminUsersService` (rol, bloqueo con revocación de sesiones), login/refresh rechazan bloqueados, migración `EditorialAdministration`.
+- **API:** controladores de artículos, ediciones, resumen/IA, ajustes y usuarios (ver `docs/API.md`); `settings-version-conflict` → 409.
+- **Frontend:** panel `/admin` en carga diferida (resumen, artículos y revisión, ediciones y detalle, ejecuciones, IA, auditoría, fuentes en solo lectura, ajustes, usuarios), `roleGuard`, enlace «Redacción».
+- **Documentación:** ADR-029; `API.md`, `CONTENT_PIPELINE.md`, `DATABASE.md`, `SECURITY.md`, `TESTING.md` y `UX_UI.md` actualizados.
+
+### Resultados reales de pruebas (2026-12-16)
+- `dotnet build MerienelBrief.slnx -c Release`: 0 advertencias, 0 errores.
+- `dotnet test --solution MerienelBrief.slnx`: **363 pruebas, 355 correctas, 0 errores, 8 omitidas** (las 8 por diseño: fuentes en vivo e IA real). Dominio 155; integración 208, de ellas 33 nuevas en `Editorial/`.
+- **Criterio «revisar → aprobar → preparar → publicar»:** cumplido por API (`An_editor_reviews_approves_prepares_and_publishes_todays_edition`) y por interfaz (`e2e/admin.spec.ts`, API simulada).
+- **Criterio «dos publicaciones simultáneas no duplican»:** cumplido con 8 simultáneas (4 por API y 4 por el servicio del job): una edición publicada, cada artículo publicado una vez y una sola publicación auditada o registrada. Además, 6 preparaciones simultáneas crean una sola edición.
+- **Criterio «fallback con pocos contenidos»:** cumplido (`With_too_little_content_yesterdays_edition_stays_and_the_desk_is_warned`, y la reducida con 3 piezas).
+- Frontend: `npm test` 44/44 (13 ficheros); `npx playwright test` **73/73** (6 nuevas del panel, con axe); `check:contrast` correcto; Prettier sin cambios de estilo; `npm audit --omit=dev`: 0 vulnerabilidades.
+
+### Problemas encontrados y resueltos
+- En M6 `EditionPublisher` no cargaba las afirmaciones: la puerta de afirmaciones clave sin respaldo no veía ninguna. Corregido y cubierto.
+- El JSON guardado (ajustes, motivos, detalles de jobs) escribía enums como números; ahora como texto camelCase.
+- El bundle inicial pasó de 348,80 kB a 350,52 kB (carga diferida del router y enlace de la cabecera) y superó el aviso de 350 kB. Por decisión del propietario, el aviso sube a 360 kB (el error sigue en 500 kB); `ng build` ya no avisa.
+- La E2E a 360 px detectó que el cuarto enlace de la cabecera («Redacción») sacaba de pantalla el selector de tema; la navegación se parte en dos filas en móvil estrecho.
+
+### Pendiente / no verificado
+- CRUD de categorías, regeneración de artículos y gestión de fuentes desde el panel (la página de fuentes es de solo lectura).
+- La E2E del stack completo no recorre aún el panel; el flujo con backend real está cubierto en integración.
+- Ejecución real de M6 con la API de Anthropic: sigue aplazada.
+
+### Riesgos
+- Con la aprobación automática desactivada, sin un editor no hay ediciones nuevas: se mantiene la vigente y el panel lo avisa.
+- Los valores de composición son una decisión de producto (ADR-029) y conviene revisarlos con contenido real.
 
 ## M6 — Pipeline de IA y calidad editorial (rama `feature/m6-generacion`)
 

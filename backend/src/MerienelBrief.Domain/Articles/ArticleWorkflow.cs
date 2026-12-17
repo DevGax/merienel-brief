@@ -42,6 +42,21 @@ public static class ArticleWorkflow
         return EditorialReview.Record(reviewId, article.Id, reviewerId, action, from, to, notes, now);
     }
 
+    /// <summary>
+    /// Registro de una corrección o verificación de un editor que no cambia el estado: queda en el mismo
+    /// historial que las transiciones. Solo en artículos aún no publicados.
+    /// </summary>
+    public static EditorialReview RecordEdit(Article article, Guid reviewerId, string? notes, DateTimeOffset now, Guid reviewId)
+    {
+        ArgumentNullException.ThrowIfNull(article);
+        if (article.Status is not (ArticleStatus.PendingReview or ArticleStatus.Approved))
+        {
+            throw new DomainException("article_locked", "Solo se corrigen artículos en revisión o aprobados.");
+        }
+
+        return EditorialReview.Record(reviewId, article.Id, reviewerId, ReviewAction.Edit, article.Status, article.Status, notes, now);
+    }
+
     /// <summary>Puertas mínimas: fuentes trazables, afirmaciones clave respaldadas y nunca contenido de muestra en una edición.</summary>
     private static void EnsurePublishable(Article article)
     {

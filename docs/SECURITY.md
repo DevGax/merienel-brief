@@ -24,7 +24,8 @@
 - Roles `Reader`, `Editor`, `Admin` con políticas nombradas (`RequireEditor`, `RequireAdmin`). **Deny by default**: fallback policy = usuario autenticado; los endpoints públicos se marcan explícitamente `[AllowAnonymous]`.
 - Test de integración que recorre **todos** los endpoints registrados y comprueba que ninguno queda expuesto sin política (salvo lista blanca). *(Implementado: `EndpointAuthorizationTests`.)*
 - Las rutas inexistentes responden 404 ProblemDetails también a anónimos (endpoint comodín público), para no revelar qué rutas existen.
-- Los guards de Angular son UX; la autorización real está siempre en la API.
+- Los guards de Angular son UX; la autorización real está siempre en la API. El panel `/admin` (M7) exige `Editor` o `Admin`; ajustes, usuarios y fuentes, `Admin`. Las nuevas rutas las recorre `EndpointAuthorizationTests`.
+- Bloqueo administrativo (M7): `users.blocked_at` impide login y refresh y revoca todas las sesiones al bloquear. Nadie puede cambiar su propio rol ni bloquearse (`cannot-modify-self`).
 
 ## 3. Protección de la aplicación
 
@@ -69,8 +70,9 @@
 - Toda acción admin (cambios de estado de artículos, publicación manual, configuración, fuentes, roles, disparo de jobs) genera `audit_logs` con before/after.
 - `audit_logs` es append-only: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE` incluso al propietario de la tabla (M5, ADR-025). Separar el rol de migración del de ejecución queda para M9.
 - Auditado desde M5: alta, licencia, habilitar y deshabilitar fuentes; deshabilitado automático por fallos (actor `System`); disparo manual de jobs; concesión de rol por consola (`--grant-role`, actor `Cli`). Cada fila lleva actor, rol, IP y `correlation_id`.
+- Auditado desde M7: decisiones y ediciones de artículos, verificación humana de afirmaciones, preparación, composición y publicación de ediciones, cambios de ajustes y de rol, bloqueos y desbloqueos, todos con antes/después cuando hay cambio de estado.
 - Rutas de administración con `Cache-Control: no-store` y límite por usuario (`RateLimiting:AdminPermitsPerMinute`).
-- Cambios de umbrales/configuración validados por rango y versionados.
+- Cambios de umbrales/configuración validados por rango y versionados (409 ante una versión vieja, M7).
 
 ## 7. Límite de lectura: modelo de amenazas
 

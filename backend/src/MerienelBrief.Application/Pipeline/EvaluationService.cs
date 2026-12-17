@@ -6,6 +6,7 @@ using MerienelBrief.Domain.Articles;
 using MerienelBrief.Domain.Jobs;
 using MerienelBrief.Domain.Quality;
 using MerienelBrief.Domain.Sources;
+using MerienelBrief.Application.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -22,14 +23,14 @@ public sealed partial class EvaluationService(
     IAppDbContext db,
     IAIProvider ai,
     TimeProvider clock,
-    IOptions<AiOptions> options,
+    EditorialSettingsStore editorialSettings,
     ILogger<EvaluationService> logger)
 {
     private const int MaxPerRun = 20;
 
     public async Task<StepResult> RunAsync(Guid runId, CancellationToken cancellationToken)
     {
-        var settings = options.Value;
+        var settings = await editorialSettings.AiAsync(cancellationToken);
         if (settings.Provider == AiProviders.Disabled)
         {
             return AiSteps.Disabled();

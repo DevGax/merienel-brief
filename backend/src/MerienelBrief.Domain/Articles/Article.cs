@@ -140,6 +140,25 @@ public sealed class Article : AuditableEntity
         return article;
     }
 
+    /// <summary>Corrección de un editor: mismo control de longitudes que al crear; el tiempo de lectura se recalcula.</summary>
+    public void Edit(string headline, string subheadline, string summary, string bodyMarkdown, string? context, IReadOnlyList<string> keyFacts)
+    {
+        EnsureEditable();
+        ArgumentNullException.ThrowIfNull(keyFacts);
+        if (keyFacts.Count is 0 or > MaxKeyFacts)
+        {
+            throw new DomainException("invalid_key_facts", $"Un artículo tiene de 1 a {MaxKeyFacts} datos clave.");
+        }
+
+        Headline = Text.Require(headline, HeadlineMaxLength, "headline");
+        Subheadline = Text.Optional(subheadline, SubheadlineMaxLength, "subheadline");
+        Summary = Text.Require(summary, SummaryMaxLength, "summary");
+        BodyMarkdown = Text.Require(bodyMarkdown, BodyMaxLength, "body");
+        Context = Text.Optional(context, ContextMaxLength, "context");
+        KeyFacts = keyFacts.Select(f => Text.Require(f, KeyFactMaxLength, "key_fact")).ToList();
+        RecalculateReadingTime();
+    }
+
     public void AddSection(Guid id, string heading, string bodyMarkdown)
     {
         EnsureEditable();

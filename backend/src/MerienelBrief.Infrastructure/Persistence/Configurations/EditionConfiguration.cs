@@ -21,6 +21,7 @@ internal sealed class DailyEditionConfiguration : IEntityTypeConfiguration<Daily
         builder.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
         builder.Property(e => e.Title).HasMaxLength(DailyEdition.TitleMaxLength).IsRequired();
         builder.Property(e => e.EditorNote).HasMaxLength(DailyEdition.EditorNoteMaxLength).IsRequired();
+        builder.Property(e => e.SelectionRationale).HasColumnType("jsonb");
         builder.Property<uint>("xmin").IsRowVersion();
 
         builder.HasIndex(e => e.EditionDate).IsUnique();

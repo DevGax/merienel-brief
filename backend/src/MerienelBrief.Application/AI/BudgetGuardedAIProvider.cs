@@ -8,14 +8,15 @@ namespace MerienelBrief.Application.AI;
 /// Decorador de presupuesto (AI_INTEGRATION §4): antes de cada llamada comprueba el gasto del día y del
 /// mes (UTC) y las llamadas de la ejecución; después registra el consumo en <c>ai_usage_records</c>, también
 /// si la llamada falla. El límite es «no empezar otra llamada»: una llamada en curso puede rebasarlo como
-/// mucho en su propio coste, acotado por <c>MaxTokens</c>.
+/// mucho en su propio coste, acotado por <c>MaxTokens</c>. Sin <paramref name="editorialSettings"/> (evaluación en vivo) usa solo la configuración.
 /// </summary>
 public sealed partial class BudgetGuardedAIProvider(
     IAIProvider inner,
     IAiUsageLedger ledger,
     IOptions<AiOptions> options,
     TimeProvider clock,
-    ILogger<BudgetGuardedAIProvider> logger) : IAIProvider
+    ILogger<BudgetGuardedAIProvider> logger,
+    Settings.EditorialSettingsStore? editorialSettings = null) : IAIProvider
 {
     public string Name => inner.Name;
 
@@ -28,7 +29,8 @@ public sealed partial class BudgetGuardedAIProvider(
     private async Task<AiResult<T>> GuardAsync<T>(AiRequest request, Func<Task<AiResult<T>>> call, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var settings = options.Value;
+        // Los ajustes editoriales (presupuesto cambiado por un Admin) mandan sobre la configuración.
+        var settings = editorialSettings is null ? options.Value : await editorialSettings.AiAsync(cancellationToken);
         var model = settings.For(request.Operation).Model;
         var refusal = await CheckBudgetAsync(request, settings.Budget, cancellationToken);
         if (refusal is not null)

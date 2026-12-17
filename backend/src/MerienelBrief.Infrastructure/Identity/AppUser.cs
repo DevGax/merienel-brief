@@ -25,6 +25,14 @@ public sealed class AppUser : IdentityUser<Guid>
 
     public DateTimeOffset? DeletedAt { get; set; }
 
+    /// <summary>
+    /// Bloqueo administrativo (no confundir con el bloqueo por intentos fallidos de Identity, que se levanta
+    /// al restablecer la contraseña): solo un Admin lo quita.
+    /// </summary>
+    public DateTimeOffset? BlockedAt { get; set; }
+
+    public string? BlockedReason { get; set; }
+
     public TimeZoneSchedule TimeZoneSchedule
     {
         get => new(TimeZone, PendingTimeZone, PendingTimeZoneEffectiveAt, TimeZoneChangedAt);

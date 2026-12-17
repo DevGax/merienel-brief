@@ -56,6 +56,8 @@ public interface IAppDbContext
     /// <summary>Solo lectura desde la aplicación: se escribe con <c>IAiUsageLedger</c>.</summary>
     DbSet<AiUsageRecord> AiUsageRecords { get; }
 
+    DbSet<Domain.Settings.EditorialSetting> EditorialSettings { get; }
+
     /// <summary>Solo inserción (ver <c>AuditLog</c>).</summary>
     DbSet<AuditLog> AuditLogs { get; }
 

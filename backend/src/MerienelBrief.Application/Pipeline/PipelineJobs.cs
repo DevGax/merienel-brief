@@ -13,6 +13,8 @@ public static class PipelineJobs
         ["triage"] = JobKind.Triage,
         ["generate"] = JobKind.Generate,
         ["evaluate"] = JobKind.Evaluate,
+        ["prepare-edition"] = JobKind.PrepareEdition,
+        ["publish-edition"] = JobKind.PublishEdition,
     };
 
     public static string KeyOf(JobKind kind) => ByKey.Single(p => p.Value == kind).Key;

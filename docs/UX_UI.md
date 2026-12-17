@@ -69,6 +69,8 @@ Nombre, email, zona horaria (con aviso de que el cambio aplica mañana), categor
 ### 4.8 Administración
 Misma identidad pero en modo "mesa de redacción": densidad mayor, tipografía Inter dominante, tablas con filetes. Vista de artículo en revisión a dos columnas: texto ↔ fuentes y afirmaciones con su evidencia y la evaluación (puntuaciones, puertas fallidas, motivos). Acciones con confirmación y nota obligatoria en rechazos.
 
+**Implementado en M7** (`features/admin`, carga diferida, estilos propios bajo `.desk`): Resumen (avisos, edición vigente, reserva, gasto de IA) · Artículos (cola por estado) y revisión a dos columnas con diálogo de confirmación, edición y verificación de afirmaciones · Ediciones y detalle del día (preparar, componer a mano con subir/bajar/quitar/añadir, publicar con confirmación de reducida, motivos de selección) · Ejecuciones · IA · Auditoría · Fuentes (solo lectura) · Ajustes (versión; ante un 409 ofrece «Recargar») · Usuarios (rol, bloqueo con motivo). Enlace «Redacción» en la cabecera para `Editor`/`Admin`. En móvil estrecho la navegación de la cabecera se parte en dos filas.
+
 ## 5. Componentes editoriales (`shared/ui`)
 
 `masthead`, `edition-date`, `category-kicker` (cintillo), `headline`, `deck` (subtítulo), `byline`, `reading-time`, `story-card` (variantes lead/side/grid/brief), `rule` (filete), `drop-cap`, `pull-quote`, `context-box`, `facts-box`, `source-list`, `footnote-ref`, `question-card`, `reading-timer`, `closing-dial`, `typographic-cover`, `empty-state`, `button` (primario/texto), `field`, `toggle`, `tabs`, `toast` (discreto), `dialog`.

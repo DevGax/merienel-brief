@@ -32,7 +32,7 @@ public static class SchedulerSetup
         services.AddOptions<SchedulerOptions>()
             .Bind(configuration.GetSection(SchedulerOptions.SectionName))
             .ValidateDataAnnotations()
-            .Validate(o => new[] { o.IngestCron, o.ClusterCron, o.CleanupCron, o.TriageCron, o.GenerateCron, o.EvaluateCron }.All(c => CronExpression.TryParse(c, out _)), "Scheduler: expresión cron no válida.")
+            .Validate(o => new[] { o.IngestCron, o.ClusterCron, o.CleanupCron, o.TriageCron, o.GenerateCron, o.EvaluateCron, o.PrepareEditionCron, o.PublishEditionCron }.All(c => CronExpression.TryParse(c, out _)), "Scheduler: expresión cron no válida.")
             .ValidateOnStart();
 
         var settings = configuration.GetSection(SchedulerOptions.SectionName).Get<SchedulerOptions>() ?? new SchedulerOptions();
@@ -79,6 +79,8 @@ public static class SchedulerSetup
                 Schedule<TriageJob>(q, TriageJob.Key, settings.TriageCron, zone, "Triaje con IA de historias y temas");
                 Schedule<GenerateArticlesJob>(q, GenerateArticlesJob.Key, settings.GenerateCron, zone, "Generación de artículos con IA");
                 Schedule<EvaluateArticlesJob>(q, EvaluateArticlesJob.Key, settings.EvaluateCron, zone, "Evaluación de calidad de artículos generados");
+                Schedule<PrepareEditionJob>(q, PrepareEditionJob.Key, settings.PrepareEditionCron, zone, "Preparación de la edición de mañana");
+                Schedule<PublishEditionJob>(q, PublishEditionJob.Key, settings.PublishEditionCron, zone, "Publicación de la edición del día");
             }
         });
 
@@ -94,6 +96,8 @@ public static class SchedulerSetup
         Domain.Jobs.JobKind.Triage => TriageJob.Key,
         Domain.Jobs.JobKind.Generate => GenerateArticlesJob.Key,
         Domain.Jobs.JobKind.Evaluate => EvaluateArticlesJob.Key,
+        Domain.Jobs.JobKind.PrepareEdition => PrepareEditionJob.Key,
+        Domain.Jobs.JobKind.PublishEdition => PublishEditionJob.Key,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Job sin registrar."),
     };
 

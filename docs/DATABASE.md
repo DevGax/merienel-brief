@@ -42,7 +42,7 @@ editorial_settings (clave/valor versionado)
 
 ### Identidad (`identity`)
 
-ASP.NET Core Identity con `Guid` como clave. Se usan sus tablas (`users`, `roles`, `user_roles`, `user_claims`, `user_tokens`…) renombradas a snake_case. Campos añadidos a `users`: `display_name`, `time_zone` (IANA, default config), `time_zone_changed_at`, `pending_time_zone`, `pending_time_zone_effective_at` (cambio programado para la medianoche siguiente, M3), `created_at`, `last_login_at`, `deleted_at`. Esquema de Identity fijado en `Version1` (sin tablas de passkeys, ADR-021).
+ASP.NET Core Identity con `Guid` como clave. Se usan sus tablas (`users`, `roles`, `user_roles`, `user_claims`, `user_tokens`…) renombradas a snake_case. Campos añadidos a `users`: `display_name`, `time_zone` (IANA, default config), `time_zone_changed_at`, `pending_time_zone`, `pending_time_zone_effective_at` (cambio programado para la medianoche siguiente, M3), `created_at`, `last_login_at`, `deleted_at`, `blocked_at` y `blocked_reason` (≤ 500; bloqueo administrativo, M7). Esquema de Identity fijado en `Version1` (sin tablas de passkeys, ADR-021).
 
 Roles iniciales: `Reader`, `Editor` (revisión editorial), `Admin` (todo, incl. usuarios y configuración).
 
@@ -97,7 +97,7 @@ Un item pertenece como mucho a un cluster, así que la relación es la columna `
 
 | Tabla | Columnas clave | Restricciones |
 |---|---|---|
-| `daily_editions` | `id`, `edition_date` (date, zona editorial), `number` (correlativo, UNIQUE), `status` (`Draft/Ready/Published/Archived`), `kind` (`Full/Reduced/Fallback`), `title`, `editor_note`, `prepared_at`, `published_at`, `archived_at`, `selection_rationale jsonb` | UNIQUE(`edition_date`); índice parcial UNIQUE (`status`) WHERE `status = 'Published'` → **solo una edición vigente** |
+| `daily_editions` | `id`, `edition_date` (date, zona editorial), `number` (correlativo, UNIQUE), `status` (`Draft/Ready/Published/Archived`), `kind` (`Full/Reduced/Fallback`), `title`, `editor_note`, `prepared_at`, `published_at`, `archived_at`, `selection_rationale jsonb` (motivos de selección y exclusión, M7) | UNIQUE(`edition_date`); índice parcial UNIQUE (`status`) WHERE `status = 'Published'` → **solo una edición vigente** |
 | `daily_edition_articles` | (`edition_id`, `article_id`) PK, `position`, `slot` (`Lead/News/Explainer/Brief`) | UNIQUE(`edition_id`, `position`); un artículo puede reaparecer en otra edición solo si `kind = Explainer` y la regla de repetición lo permite (dominio) |
 
 ### Lectura y biblioteca
@@ -114,9 +114,9 @@ Un item pertenece como mucho a un cluster, así que la relación es la columna `
 
 | Tabla | Columnas clave |
 |---|---|
-| `content_generation_runs` | `id`, `kind` (`Ingest/Cluster/Triage/Generate/Evaluate/PrepareEdition/Publish/Archive/Cleanup`), `trigger` (`Schedule/Manual/Retry`), `triggered_by`, `idempotency_key`, `status` (`Running/Succeeded/PartiallySucceeded/Failed/Skipped`), `started_at`, `finished_at`, `items_in`, `items_out`, `error_summary` (≤ 2000 car.), `details jsonb` — UNIQUE(`kind`, `idempotency_key`). Es el registro de ejecución y a la vez el cerrojo de idempotencia: un job solo trabaja si su `INSERT … ON CONFLICT DO NOTHING` inserta la fila (ADR-025). Claves: `schedule:{trigger}:{disparo UTC}` y `manual:{Idempotency-Key}`. Una fila `Running` de más de 120 min se marca `Failed` («Abandonada») antes de cada arranque |
+| `content_generation_runs` | `id`, `kind` (`Ingest/Cluster/Cleanup/Triage/Generate/Evaluate/PrepareEdition/PublishEdition`, CHECK), `trigger` (`Schedule/Manual/Retry`), `triggered_by`, `idempotency_key`, `status` (`Running/Succeeded/PartiallySucceeded/Failed/Skipped`), `started_at`, `finished_at`, `items_in`, `items_out`, `error_summary` (≤ 2000 car.), `details jsonb` — UNIQUE(`kind`, `idempotency_key`). Es el registro de ejecución y a la vez el cerrojo de idempotencia: un job solo trabaja si su `INSERT … ON CONFLICT DO NOTHING` inserta la fila (ADR-025). Claves: `schedule:{trigger}:{disparo UTC}` y `manual:{Idempotency-Key}`. Una fila `Running` de más de 120 min se marca `Failed` («Abandonada») antes de cada arranque |
 | `ai_usage_records` | `id`, `run_id` FK (SetNull), `article_id` FK (SetNull), `provider`, `model`, `operation` (`Triage/ExtractFacts/Draft/VerifyClaims/Evaluate`), `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `estimated_cost_usd numeric(12,6)`, `latency_ms`, `status` (`Succeeded/Refused/InvalidOutput/Truncated/RateLimited/Transient/BudgetExceeded/Fatal`), `error_code`, `stop_reason`, `prompt_version`, `created_at` — índices (`created_at`) para el presupuesto diario/mensual, (`run_id`) para el tope por ejecución y (`article_id`). Una fila por llamada, también las fallidas y las que el presupuesto no dejó hacer (coste 0). Lo escribe el `IAiUsageLedger` en su propio contexto, para que el registro no dependa de que el pipeline guarde |
-| `editorial_settings` | `key` PK, `value jsonb`, `version`, `updated_at`, `updated_by` — umbrales, composición de edición, presupuestos IA; cada cambio genera `audit_logs` |
+| `editorial_settings` | `key` PK, `value jsonb`, `version` (concurrencia optimista), `updated_at`, `updated_by` — una fila `editorial` con composición, calidad, presupuesto y generación; sin fila rigen los valores por defecto. Cada cambio genera `audit_logs` (M7) |
 | `audit_logs` | `id` (bigint identity), `occurred_at`, `actor_id` (nullable tras anonimizar), `actor_role`, `action`, `entity_type`, `entity_id`, `before jsonb`, `after jsonb`, `ip`, `correlation_id` — **append-only**: el trigger `audit_logs_append_only` rechaza `UPDATE`, `DELETE` y `TRUNCATE` con `insufficient_privilege` (ADR-025). Actor `System` para acciones de los jobs y `Cli` para comandos de consola |
 
 ## Cambios respecto a la lista del brief

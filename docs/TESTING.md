@@ -1,6 +1,6 @@
 # Estrategia de pruebas
 
-> Estado: **en uso desde M1**; esta página describe lo implementado hasta M6. Regla: ninguna funcionalidad se da por terminada solo porque compila; no se deshabilitan pruebas para que pasen.
+> Estado: **en uso desde M1**; esta página describe lo implementado hasta M7. Regla: ninguna funcionalidad se da por terminada solo porque compila; no se deshabilitan pruebas para que pasen.
 
 ## 1. Pirámide
 
@@ -80,6 +80,15 @@ Va **detrás del decorador de presupuesto y del registro de uso reales**, así q
   - Corre hechos → redacción → verificación sobre `AI/EvalSet/cases.json`.
   - Comprueba las reglas, que las afirmaciones clave estén respaldadas por pasajes literales, que no haya **cifras que no estén en los documentos**, que no haya copia literal, que el tiempo de lectura esté en rango y que el titular no lleve exclamaciones.
   - Solo corre con `MERIENEL_LIVE_AI=1` y credenciales. El gasto lo limita el decorador real (`MERIENEL_LIVE_AI_BUDGET_USD`, 1 USD por defecto) y el total se escribe en la salida de la prueba.
+
+## 2 quater. Ediciones y administración (M7)
+
+- **Dominio:** `EditionComposerTests` (límites, prioridades, reducida, motivos), `EditorialSettingTests` (versión), `DailyEditionTests` (recomponer) y `ArticleWorkflowTests` (edición y bloqueo de publicados).
+- **Integración** (`Editorial/`, PostgreSQL real):
+  - `EditorialReviewTests`: cola, detalle, decisiones con sus errores, edición, verificación de afirmaciones y auditoría.
+  - `EditionLifecycleTests`: revisar → aprobar → preparar → publicar por API; **8 publicaciones simultáneas** (mitad API, mitad servicio) dejan una sola edición publicada y una fila de auditoría; 6 preparaciones simultáneas; jobs de las 21:00 y 00:00; respaldo con poco contenido; edición reducida; caducidad; composición manual; fechas pasadas y ediciones publicadas.
+  - `SettingsAndUsersTests`: validación, 409 por versión, efecto inmediato en los jobs, roles, bloqueo con revocación de sesiones y `cannot-modify-self`.
+- **Frontend:** `admin-api.spec.ts` (URLs, métodos y cuerpos), `role.guard.spec.ts`; E2E `e2e/admin.spec.ts` con la API simulada de `e2e/admin-fake.ts`: flujo completo del editor con axe, nota obligatoria al rechazar, conflicto de ajustes, menú según rol y sin desbordamiento a 360/1280 px.
 
 ## 3. E2E (flujos del brief)
 

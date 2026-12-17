@@ -237,3 +237,25 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
   - El presupuesto se cuenta en días UTC, no en horario editorial.
   - Una llamada en curso puede rebasar el límite como mucho en su propio coste.
   - No hay cortacircuitos entre ejecuciones; cada ejecución se detiene ante el primer fallo transitorio.
+
+## ADR-029 — Ediciones automáticas, respaldo y mesa de redacción
+**Estado:** Aceptada · 2026-12-16 (M7). Los valores de composición son una decisión de producto que el propietario puede cambiar en `/admin/settings`.
+- **Contexto:** M7 debía preparar y publicar cada día una edición única, sin duplicados aunque coincidan jobs y editores, con una alternativa cuando falta contenido, y dar a la redacción un panel para revisar, componer, publicar y ajustar con auditoría.
+- **Decisión:**
+  - **Composición determinista en el dominio** (`EditionComposer`): efemérides del día, después `News` frescas por calidad y después la reserva educativa (`Explainer` aprobados, por orden de llegada). Límites por defecto alineados con ADR-013: 4–6 piezas (3 para una reducida), 2 por categoría, 2 `News`, 1 `Brief`, 720 s, `News` de ≤ 48 h. Cada pieza y cada exclusión guarda su motivo en `selection_rationale`.
+  - **Caducidad antes de componer:** las `News` de más de 48 h y las efemérides pasadas se archivan por `ArticleWorkflow`.
+  - **Un único cerrojo global** (`pg_advisory_xact_lock(7400017)`) para toda escritura de ediciones (preparar, componer, publicar), por job o por API. Junto al índice único parcial de «una sola publicada», dos publicaciones simultáneas acaban en una publicada y otra `AlreadyPublished`.
+  - **Respaldo:** con menos piezas que el mínimo reducido no se crea edición; sigue vigente la anterior, la ejecución queda `Skipped` («Fallback») y el resumen de administración lo avisa. El job de las 00:00 prepara en el momento si el de las 21:00 no lo hizo.
+  - **Desde la administración** solo se publica la edición de hoy; una reducida necesita confirmación explícita. La composición manual exige una única `lead` en primera posición.
+  - **Ajustes versionados** en `editorial_settings` (fila `editorial`) con concurrencia optimista: una versión vieja es un 409. Los servicios del pipeline leen los ajustes en cada ejecución, de modo que un cambio se aplica sin reiniciar.
+  - **Bloqueo administrativo de usuarios** (`blocked_at`) separado del bloqueo temporal por intentos de Identity: no caduca, revoca las sesiones y se audita.
+  - **JSON persistido con enums en texto camelCase**, igual que la API.
+  - **Panel Angular en carga diferida:** estilos y guard de rol en el chunk de `/admin`, para que el lector no descargue la mesa de redacción. Aun así, el bundle inicial crece a 350,52 kB y el aviso de presupuesto sube a 360 kB (decisión del propietario; el error sigue en 500 kB).
+- **Alternativas descartadas:**
+  - Cerrojo por fecha: no cubre publicar hoy mientras se prepara mañana, que también archiva.
+  - Publicar una edición con contenido sin revisar para no dejar el día vacío: contradice la regla de puertas.
+  - Panel con una librería de componentes: prohibido por CLAUDE.md.
+- **Consecuencias:**
+  - Con la aprobación automática desactivada (ADR-028), las ediciones dependen de que un editor apruebe a tiempo. El resumen avisa si la reserva baja de 10 o si a las 21:00 no hay edición para mañana.
+  - El cerrojo global serializa todas las escrituras de ediciones; con este volumen (pocas por día) no es un coste.
+  - Quedan fuera de M7: CRUD de categorías, regeneración de artículos y gestión de fuentes desde el panel (la página de fuentes es de solo lectura).

@@ -17,6 +17,7 @@ public sealed partial class PipelineRunner(
     TriageService triage,
     GenerationService generation,
     EvaluationService evaluation,
+    Editions.EditionScheduleService editions,
     ILogger<PipelineRunner> logger)
 {
     /// <returns>La ejecución terminada, o <c>null</c> si ese disparo ya se había procesado.</returns>
@@ -39,6 +40,8 @@ public sealed partial class PipelineRunner(
                 JobKind.Triage => await triage.RunAsync(run.Id, cancellationToken),
                 JobKind.Generate => await generation.RunAsync(run.Id, cancellationToken),
                 JobKind.Evaluate => await evaluation.RunAsync(run.Id, cancellationToken),
+                JobKind.PrepareEdition => await editions.PrepareNextAsync(cancellationToken),
+                JobKind.PublishEdition => await editions.PublishTodayAsync(cancellationToken),
                 _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de ejecución sin implementar."),
             };
             await FinishAsync(run, result.Status, result.ItemsIn, result.ItemsOut, result.ErrorSummary, result.Details, cancellationToken);

@@ -43,11 +43,14 @@ public sealed class PipelineApiFactory : PostgresApiFactory
         AiOptions.Generation = fresh.Generation;
         Clock.Set(DateTimeOffset.UtcNow);
 
-        // DELETE y no TRUNCATE: los artículos generados referencian historias, temas y entradas.
+        // DELETE y no TRUNCATE: los artículos referencian historias, temas y entradas, y las ediciones, artículos.
         await WithDbAsync(db => db.Database.ExecuteSqlRawAsync(
             """
-            DELETE FROM app.editorial_reviews WHERE article_id IN (SELECT id FROM app.articles WHERE prompt_version <> '');
-            DELETE FROM app.articles WHERE prompt_version <> '';
+            DELETE FROM app.daily_edition_articles;
+            DELETE FROM app.daily_editions;
+            DELETE FROM app.editorial_reviews WHERE article_id IN (SELECT id FROM app.articles WHERE NOT is_sample);
+            DELETE FROM app.articles WHERE NOT is_sample;
+            DELETE FROM app.editorial_settings;
             TRUNCATE app.ai_usage_records, app.quality_evaluations;
             DELETE FROM app.topic_backlog;
             DELETE FROM app.source_items;

@@ -126,4 +126,48 @@ public sealed class ArticleWorkflowTests
         article.AddQuestion(Guid.CreateVersion7(), "¿?", ["Sí", "No"], 1, "Porque.");
         Assert.Single(article.Questions);
     }
+
+    [Fact]
+    public void An_editor_can_correct_an_article_in_review_and_it_is_recorded()
+    {
+        var article = NewArticle();
+        Move(article, ArticleStatus.Processing, ReviewAction.Process);
+        Move(article, ArticleStatus.PendingReview, ReviewAction.SubmitForReview);
+        var editor = Guid.CreateVersion7();
+
+        var review = ArticleWorkflow.RecordEdit(article, editor, "Titular más preciso", Now, Guid.CreateVersion7());
+        article.Edit("La piedra de Rosetta, descifrada", "Sub", "Resumen nuevo", string.Join(' ', Enumerable.Repeat("palabra", 400)), null, ["Dato 1", "Dato 2"]);
+
+        Assert.Equal(ReviewAction.Edit, review.Action);
+        Assert.Equal(ArticleStatus.PendingReview, review.FromStatus);
+        Assert.Equal(ArticleStatus.PendingReview, review.ToStatus);
+        Assert.Equal(editor, review.ReviewerId);
+        Assert.Equal("La piedra de Rosetta, descifrada", article.Headline);
+        Assert.Equal(["Dato 1", "Dato 2"], article.KeyFacts);
+        Assert.True(article.ReadingTimeSeconds > 60);
+    }
+
+    [Fact]
+    public void A_published_article_cannot_be_edited()
+    {
+        var article = NewArticle();
+        Move(article, ArticleStatus.Processing, ReviewAction.Process);
+        Move(article, ArticleStatus.PendingReview, ReviewAction.SubmitForReview);
+        Move(article, ArticleStatus.Approved, ReviewAction.Approve);
+        Move(article, ArticleStatus.Published, ReviewAction.Publish);
+
+        var ex = Assert.Throws<DomainException>(() => ArticleWorkflow.RecordEdit(article, Guid.CreateVersion7(), null, Now, Guid.CreateVersion7()));
+
+        Assert.Equal("article_locked", ex.Code);
+    }
+
+    [Fact]
+    public void An_edit_needs_between_one_and_five_key_facts()
+    {
+        var article = NewArticle();
+
+        var ex = Assert.Throws<DomainException>(() => article.Edit("T", "S", "R", "Cuerpo", null, []));
+
+        Assert.Equal("invalid_key_facts", ex.Code);
+    }
 }

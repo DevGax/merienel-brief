@@ -76,3 +76,15 @@ public sealed class EvaluateArticlesJob(PipelineRunner runner) : PipelineQuartzJ
 {
     public static readonly JobKey Key = new("evaluate", "pipeline");
 }
+
+[DisallowConcurrentExecution]
+public sealed class PrepareEditionJob(PipelineRunner runner) : PipelineQuartzJob(runner, JobKind.PrepareEdition)
+{
+    public static readonly JobKey Key = new("prepare-edition", "pipeline");
+}
+
+[DisallowConcurrentExecution]
+public sealed class PublishEditionJob(PipelineRunner runner) : PipelineQuartzJob(runner, JobKind.PublishEdition)
+{
+    public static readonly JobKey Key = new("publish-edition", "pipeline");
+}
