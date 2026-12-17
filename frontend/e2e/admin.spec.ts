@@ -136,6 +136,10 @@ test('ajustes: un guardado sobre una versión vieja ofrece recargar', async ({
 
   fake.settingsConflict = false;
   await page.getByRole('button', { name: 'Recargar' }).click();
+  // La recarga es asíncrona y restablece el formulario al llegar: escribir antes se perdería.
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Otra persona ha cambiado los ajustes' }),
+  ).toBeHidden();
   await page.getByLabel('Máximo de piezas').fill('5');
   await page.getByRole('button', { name: 'Guardar ajustes' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'versión 1' })).toBeVisible();

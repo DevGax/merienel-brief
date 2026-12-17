@@ -98,14 +98,17 @@ jobs:
           CI: 'true'
       # Vulnerabilidades conocidas en las imágenes que se despliegan (SO y dependencias). Trivy como
       # contenedor fijado por digest (v0.77.0), no con la acción: sus etiquetas fueron secuestradas en 2026.
-      # Falla con CRITICAL/HIGH que tengan arreglo publicado.
+      # Falla con CRITICAL/HIGH que tengan arreglo publicado; escanea todas las imágenes antes de fallar.
       - name: Escaneo de imágenes (Trivy)
         run: |
-          for image in merienel/api:local merienel/worker:local merienel/web:local postgres:17.12-alpine3.24; do
+          status=0
+          for image in merienel/api:local merienel/worker:local merienel/web:local merienel/postgres:local; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
               ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
-              image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$image"
+              image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$image" \
+              || status=1
           done
+          exit $status
       # Recuperación ante desastre: copia → borrar la base → stack nuevo → restaurar → vuelven los datos.
       - name: Copia de seguridad y restauración probadas
         run: bash deploy/scripts/test-backup-restore.sh
