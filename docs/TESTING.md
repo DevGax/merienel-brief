@@ -173,6 +173,20 @@ cd frontend && npm run e2e:fullstack   # con E2E_ADMIN_EMAIL y E2E_ADMIN_PASSWOR
 - E2E de interfaz (`e2e/account-pages.spec.ts`, API simulada): páginas de cuenta a 360/1280 px y 2 temas con axe, `noindex`, guard del perfil, errores por campo, reenvío de verificación, login → perfil → preferencias aplicadas → salida, y comprobación de que el token no se guarda en el almacenamiento del navegador. Las pruebas que provocan un 4xx a propósito lo declaran con `allowFailedRequests`; cualquier otro error de consola las hace fallar.
 - **E2E del stack completo** (`e2e-fullstack/`, `npm run e2e:fullstack`): contra Docker (Caddy + API + PostgreSQL + Mailpit). Registro → enlace real leído de la API de Mailpit → verificación → login → atributos reales de la cookie → recarga con sesión recuperada → `no-store` en `/me` → salida; y cabeceras de seguridad en páginas y API. Desde M8, `pipeline-flow` recorre el flujo 13 con el Worker en `AI:Provider=Scripted`. Requiere el stack con `deploy/docker-compose.mailpit.yml` y `deploy/docker-compose.e2e.yml`, en un solo worker de Playwright y en orden; en CI lo levanta el job `docker` con secretos de un solo uso.
 
+**Producción (desde M9):**
+- `DatabaseRoleTests`: el rol de ejecución hace DML en los tres esquemas y escribe auditoría, pero 11 sentencias se rechazan con `42501`:
+  - DDL, `TRUNCATE`, `CREATE SCHEMA` y `DROP TRIGGER`.
+  - `UPDATE`, `DELETE` y `TRUNCATE` en `audit_logs`.
+  - Escritura en el historial de migraciones.
+
+  La operación es idempotente y la contraseña vieja deja de valer.
+- `DataProtectionKeyTests`: claves guardadas cifradas; sin el certificado no se descifran; rotación con el certificado anterior; arranque rechazado sin certificado o con Base64 inválido.
+- `QuartzClusterTests`: el latido del Worker sigue al scheduler y a la base.
+- `SessionTests.Rotation_keeps_the_absolute_session_lifetime_from_login`.
+- **Recuperación ante desastre** (`deploy/scripts/test-backup-restore.sh`, en CI tras la E2E del stack): copia verificada → `down -v` → stack nuevo con otra edición → `restore.sh` → vuelve la edición original.
+- **Escaneo de imágenes** con Trivy en CI.
+- La E2E del stack corre con el rol de ejecución, las claves cifradas y los contenedores endurecidos.
+
 **Lighthouse:** se ejecuta a mano contra el stack Docker (`npx lighthouse@13.8.0 http://localhost:8080/<ruta>`), no en CI.
 
 ## 6. Criterio de "hecho" por funcionalidad

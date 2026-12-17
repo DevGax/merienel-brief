@@ -1,6 +1,6 @@
 # Seguridad
 
-> Estado: §1, §2 y la parte de cabeceras, CORS y rate limiting de §3 están **implementados en M3** y verificados con pruebas (ver `PROGRESS.md`). El resto sigue siendo propuesta hasta su hito.
+> Estado: implementado y verificado hasta M9. Revisión OWASP ASVS nivel 2 con evidencia y hallazgos abiertos en [SECURITY_REVIEW.md](SECURITY_REVIEW.md); operación en [OPERATIONS.md](OPERATIONS.md).
 
 ## 1. Autenticación
 
@@ -9,7 +9,7 @@
 | ASP.NET Core Identity | Hash de contraseñas (PBKDF2 por defecto de Identity, iteraciones actuales), bloqueo por intentos, tokens de verificación/reset | Implementación mantenida y auditada; evita criptografía propia |
 | Access token JWT | 10 min, firmado (HS256 con clave ≥ 256 bits desde secreto, o RS256 si se separan emisores), `iss`/`aud`/`exp` validados, sin datos sensibles en claims | Requisito del brief; API stateless |
 | Access token **en memoria** del cliente | Nunca en `localStorage`/`sessionStorage` | Reduce el impacto de XSS |
-| Refresh token en cookie | `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 30 días, **rotación** en cada uso, almacenado como hash, **detección de reutilización** (si se usa uno ya rotado ⇒ se revoca toda la familia) | Sesión persistente segura sin exponer el token a JS |
+| Refresh token en cookie | `HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 30 días **absolutos desde el login** (la rotación no los alarga, M9), **rotación** en cada uso, almacenado como hash, **detección de reutilización** (si se usa uno ya rotado ⇒ se revoca toda la familia) | Sesión persistente segura sin exponer el token a JS |
 | CSRF | Solo los endpoints que leen la cookie (`/auth/refresh`, `/auth/logout`) son vulnerables: `SameSite=Strict` + mismo origen + cabecera obligatoria `X-CSRF` (no enviable cross-site sin preflight CORS) | Defensa en profundidad |
 | Verificación de email obligatoria para iniciar sesión | | Evita cuentas con emails ajenos |
 | Política de contraseñas | Entre 12 y 128 caracteres, sin reglas de composición, rechazo de contraseñas comunes (lista local embebida, sin enviar a terceros), de patrones repetitivos y de las que contienen «merienel» o la parte local del email | Recomendaciones NIST 800-63B |
@@ -29,7 +29,7 @@
 
 ## 3. Protección de la aplicación
 
-- **XSS:** Angular escapa por defecto; el cuerpo de artículos se guarda en Markdown, se renderiza a HTML en servidor con sanitizador de lista blanca y se marca como seguro solo tras sanitizar. Prohibido `bypassSecurityTrust*` salvo en el componente de render de artículo (revisado). CSP estricta en Caddy: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: <cdn imágenes>; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` (sin inline; Angular compatible con CSP vía `ngCspNonce` si fuese necesario).
+- **XSS:** Angular escapa por defecto. El cuerpo de los artículos es Markdown restringido (párrafos, **negrita** y *cursiva*): `restricted-markdown.ts` lo convierte en segmentos de texto que la plantilla interpola escapados, así que nunca se inyecta HTML. No se usa `innerHTML` ni `bypassSecurityTrust*`. CSP estricta en Caddy: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: <cdn imágenes>; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` (sin inline; Angular compatible con CSP vía `ngCspNonce` si fuese necesario).
 - **Cabeceras (Caddy, verificadas en la E2E del stack):** HSTS (efectiva solo con TLS), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` restrictiva, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy: same-origin`, sin cabecera `Server`. La API añade `Cache-Control: private, no-store` en auth y `/me`.
 - **CORS:** no se habilita en ningún entorno: producción es mismo origen (Caddy) y en desarrollo `ng serve` hace de proxy de `/api`. Probado que un preflight de otro origen no recibe `Access-Control-Allow-Origin`.
 - **Rate limiting:** ASP.NET Core RateLimiter por IP (ventana fija de 1 min): `auth-strict` 10/min (registro, verificación, reenvío, login, olvido, restablecimiento, cambio de contraseña) y `auth-session` 60/min (refresh, logout); configurables en `RateLimiting:*`. Respuesta 429 ProblemDetails con `Retry-After`. La IP real llega de Caddy por `X-Forwarded-For`, en el que solo se confía desde la red interna del stack (`Network:TrustedProxies`). Desde M4, `reading` limita las sesiones de lectura (abrir, latir, pausar) a 60/min **por usuario** (claim `sub`; `RateLimiting:ReadingPermitsPerMinute`). Desde M8, `search` limita la búsqueda a 30/min por usuario (`RateLimiting:SearchPermitsPerMinute`). La consulta va siempre como parámetro de SQL (`websearch_to_tsquery`), nunca concatenada. Pendiente: límites por email.
@@ -56,19 +56,23 @@
 - Desarrollo: `dotnet user-secrets` y `.env` local. Producción: variables de entorno / Docker secrets en el servidor, con permisos restringidos.
 - Escaneo de secretos (gitleaks) en CI antes de cada merge, sobre todo el historial. Los falsos positivos ya publicados se ignoran uno a uno por huella en `.gitleaksignore` (commit, archivo, regla y línea), con su justificación; nunca se desactiva una regla ni se excluye un archivo. En código nuevo, los datos de prueba con forma de secreto (p. ej. JWT) se generan en tiempo de ejecución, no como literales.
 - Clave de firma JWT, clave de API de Anthropic, contraseña de BD y SMTP: rotables sin cambiar código. La clave de Anthropic (`ANTHROPIC_API_KEY` en `deploy/.env`, o `AI__Anthropic__ApiKey`) solo la recibe el Worker. No se escribe en logs: los errores del proveedor se registran por tipo y mensaje del SDK, nunca con la petición. En el stack: `JWT_SIGNING_KEY`, `SMTP_*` y `POSTGRES_PASSWORD` en `deploy/.env` (no versionado; `INGESTION_CONTACT_URL` va ahí también, aunque no es secreta); el CI genera valores de un solo uso.
+- Desde M9:
+  - `deploy/scripts/init-env.sh` genera los secretos del `.env` (permisos 600) y nunca sobrescribe uno existente: `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD`, `JWT_SIGNING_KEY` y el certificado de Data Protection.
+  - El certificado cifra las claves de Data Protection guardadas en la base (ADR-032).
+  - Rotación de cada secreto en `OPERATIONS.md` §8.
 
 ## 5. Datos personales (RGPD)
 
 - Datos mínimos: email, nombre visible opcional, zona horaria, preferencias, actividad de lectura.
 - Exportación (`/me/export`, JSON descargable sin hashes ni tokens) y borrado de cuenta (`DELETE /me`, exige la contraseña) con borrado físico en cascada (sesiones, preferencias). *(Implementado en M3.)* `audit_logs` existe desde M5; la anonimización del actor al borrar una cuenta queda pendiente y exigirá una función `SECURITY DEFINER` que el trigger append-only permita (ADR-025).
-- Retención: sesiones de lectura 90 días; `daily_usage` 13 meses (agregado); logs 30 días.
+- Retención: sesiones de lectura 90 días; `daily_usage` 13 meses (agregado); logs de contenedor con rotación por tamaño (10 MB × 5 por contenedor). La purga de `daily_usage` aún no está automatizada (`OPERATIONS.md` §10).
 - Sin analítica de terceros ni píxeles; fuentes tipográficas autoalojadas (sin peticiones a Google Fonts).
 - Política de privacidad y términos redactados a partir del comportamiento real; **revisión legal recomendada** antes de producción.
 
 ## 6. Administración y auditoría
 
 - Toda acción admin (cambios de estado de artículos, publicación manual, configuración, fuentes, roles, disparo de jobs) genera `audit_logs` con before/after.
-- `audit_logs` es append-only: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE` incluso al propietario de la tabla (M5, ADR-025). Separar el rol de migración del de ejecución queda para M9.
+- `audit_logs` es append-only: un trigger rechaza `UPDATE`, `DELETE` y `TRUNCATE` incluso al propietario de la tabla (M5, ADR-025). Desde M9, API y Worker conectan con un rol solo de datos sin `UPDATE`/`DELETE` en `audit_logs` ni DDL; solo el migrador usa el propietario (ADR-031, `DatabaseRoleTests`).
 - Auditado desde M5: alta, licencia, habilitar y deshabilitar fuentes; deshabilitado automático por fallos (actor `System`); disparo manual de jobs; concesión de rol por consola (`--grant-role`, actor `Cli`). Cada fila lleva actor, rol, IP y `correlation_id`.
 - Auditado desde M7: decisiones y ediciones de artículos, verificación humana de afirmaciones, preparación, composición y publicación de ediciones, cambios de ajustes y de rol, bloqueos y desbloqueos, todos con antes/después cuando hay cambio de estado.
 - Rutas de administración con `Cache-Control: no-store` y límite por usuario (`RateLimiting:AdminPermitsPerMinute`).
@@ -93,4 +97,10 @@
 
 ## 8. Revisión de seguridad
 
-Antes de producción (hito M9): revisión de dependencias (`dotnet list package --vulnerable`, `npm audit`), escaneo de imágenes Docker, revisión manual OWASP ASVS nivel 2 de auth/admin, pruebas de autorización automatizadas, y comprobación de cabeceras con el despliegue real.
+Hecha en M9 (2026-12-17): [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
+- Revisión OWASP ASVS nivel 2 capítulo a capítulo, con 6 hallazgos corregidos y 4 abiertos con mitigación. El más relevante abierto es la falta de segundo factor en la administración.
+- Dependencias sin vulnerabilidades conocidas (`dotnet list package --vulnerable`, `npm audit`).
+- Imágenes escaneadas con Trivy en CI.
+- TLS y cabeceras comprobados contra el stack de producción.
+
+Repetirla ante cambios de autenticación, administración o despliegue.

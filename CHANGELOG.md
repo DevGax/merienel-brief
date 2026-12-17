@@ -5,6 +5,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ## [Sin publicar]
 
 ### Añadido
+- 2026-12-17 — **M9 Producción:**
+  - Overlay `deploy/docker-compose.prod.yml`: Production, Caddy con TLS automático (`SITE_ADDRESS`, `ACME_EMAIL`), puertos 80/443/443-udp y límites de memoria.
+  - Servicio `backup`: `pg_dump` diario con SHA-256, retención y prueba de restauración de cada copia. Además, `restore.sh` y la prueba de recuperación completa `test-backup-restore.sh`, que corre en CI.
+  - Rol de base de datos de ejecución `merienel_app`, solo de datos (ADR-031). Claves de Data Protection cifradas con certificado (ADR-032).
+  - Contenedores endurecidos (solo lectura, sin capacidades, `no-new-privileges`), latido de salud del Worker y del web (ADR-033), y escaneo de imágenes con Trivy en CI.
+  - `deploy/scripts/init-env.sh`, que genera los secretos sin pisar los existentes.
+  - `docs/OPERATIONS.md` (despliegue, copias, actualización, rotación de secretos, incidencias) y `docs/SECURITY_REVIEW.md` (OWASP ASVS nivel 2).
 - 2026-12-17 — **M8 Archivo, búsqueda y pulido de experiencia:**
   - Archivo de ediciones anteriores con política configurable desde *Ajustes* (presupuesto diario compartido o sin límite), API `/archive/*` y pantallas `/archivo`.
   - Búsqueda de texto completo en español (raíces, sin tildes) con `search_vector` generada e índice GIN, `GET /search` con límite por usuario y pantalla `/buscar`.
@@ -37,12 +44,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - 2026-12-15 — ADR-017 (controladores MVC, por decisión del propietario; sustituye a la versión inicial con Minimal APIs), ADR-018 (CSP sin scripts en línea), ADR-019 (Microsoft.Testing.Platform).
 - 2026-12-15 — Hito M0: documentación inicial de análisis y planificación (`docs/*`), `CLAUDE.md`, `PROGRESS.md`.
 
+### Notas de actualización (M9)
+- **Un `deploy/.env` existente necesita variables nuevas.** Ejecuta `bash deploy/scripts/init-env.sh`: añade `POSTGRES_APP_PASSWORD` y el certificado de Data Protection y no toca lo que ya tiene valor. Sin `POSTGRES_APP_PASSWORD`, Compose no arranca.
+- En Linux, crea la carpeta de copias antes de arrancar: `sudo install -d -o 70 -g 70 -m 700 deploy/backups`.
+- Las sesiones abiertas antes de actualizar conservan su caducidad actual.
+
 ### Corregido
 - 2026-12-17 — El guard de lectura ya no consulta el estado antes de restaurar la sesión (antes, en carga en frío, dejaba pasar sin comprobar el agotamiento).
 - 2026-12-17 — La cabecera desbordaba a 768 px, la mesa a 360 px, y las tablas desplazables no eran accesibles con teclado.
 - 2026-12-17 — La prueba de publicaciones simultáneas dependía del orden de ejecución.
 
 ### Cambiado
+- 2026-12-17 — **M9:**
+  - La sesión (refresh token) dura 30 días absolutos desde el login: la rotación ya no la alarga (ASVS 3.3.2).
+  - `--grant-role` con una cuenta o un rol inexistentes termina con un error claro, sin traza.
+  - En la E2E del stack, el Worker no tiene disparos programados.
 - 2026-12-16 — `EditionPublisher` carga las afirmaciones antes de publicar (en M6, sin cargarlas, la puerta de afirmaciones clave sin respaldo no veía ninguna y dejaba pasar la publicación). Los servicios del pipeline leen composición, calidad y presupuesto de los ajustes editoriales en cada ejecución. Login y refresh rechazan a los usuarios bloqueados. En móvil estrecho la navegación de la cabecera se parte en dos filas. El aviso de presupuesto del bundle inicial sube de 350 a 360 kB (decisión del propietario).
 - 2026-12-16 — `ArticleWorkflow` no aprueba ni publica artículos con afirmaciones clave sin respaldo. Nuevas variables opcionales del Worker en `deploy/.env`: `AI_PROVIDER` (`Disabled` por defecto), `ANTHROPIC_API_KEY` y `AI_BUDGET_*`/`AI_MAX_ARTICLES_PER_DAY`. `PROGRESS.md`: se retiran líneas de M5 que se habían copiado por error en las secciones de M1–M4.
 - 2026-12-15 — `EditorialOptions` pasa de la API a `Application/Common` (la usan también los jobs) con la interfaz `IEditorialCalendar`. El log de peticiones se registra antes del manejador de excepciones, de modo que anota el código real (404, 422…) y no un 500 por cada excepción de dominio traducida. Nueva variable obligatoria `INGESTION_CONTACT_URL` (https) en `deploy/.env`; el CI la rellena.

@@ -12,7 +12,73 @@ _Última actualización: 2026-12-17_
 | M5 — Quartz, fuentes e ingesta | **Completado** y fusionado en `main` (PR #5). Fuentes A: EC, Eurostat y Wikidata (ADR-027) |
 | M6 — Pipeline de IA y calidad editorial | **Completado** y fusionado en `main` (PR #6) con `FakeAIProvider`. **La ejecución real controlada queda aplazada** por decisión del propietario (coste) |
 | M7 — Ediciones diarias y administración editorial | **Completado** y fusionado en `main` (PR #7) |
-| M8 — Archivo, búsqueda y pulido de experiencia | **Completado en local** (rama `feature/m8-archivo-busqueda`), pendiente de revisión y commit del propietario |
+| M8 — Archivo, búsqueda y pulido de experiencia | **Completado** y fusionado en `main` (PR #8) |
+| M9 — Producción | **Completado en local** (rama `feature/m9-produccion`), pendiente de revisión y commit del propietario |
+
+## M9 — Producción (rama `feature/m9-produccion`)
+
+### Implementado y verificado
+- **Despliegue de producción** (ADR-033):
+  - Overlay `deploy/docker-compose.prod.yml` con Production, TLS automático de Caddy (`SITE_ADDRESS`, `ACME_EMAIL`), puertos 80/443/443-udp y límites de memoria.
+  - Comprobado en local con `SITE_ADDRESS=localhost`: HTTP da 308 a HTTPS; TLS 1.3 con HTTP/2 y `alt-svc h3`; TLS 1.0 y 1.1 rechazados; HSTS y todas las cabeceras.
+  - `/openapi` y `/health` no salen por Caddy; la administración da 401 sin token.
+- **Copias** (servicio `backup`): `pg_dump` diario con SHA-256, retención y restauración de prueba de cada copia; además `restore.sh` y `test-backup-restore.sh`, que corre en CI.
+- **Rol de ejecución** `merienel_app`, solo de datos (ADR-031); el migrador es el único que usa el propietario.
+- **Claves de Data Protection cifradas** con certificado, con rotación (ADR-032).
+- **Contenedores endurecidos:** solo lectura, `cap_drop: ALL` y `no-new-privileges`. Salud del Worker (latido) y del web.
+- **`init-env.sh`**: genera secretos y certificado sin pisar valores. CI lo usa.
+- **Revisión OWASP ASVS nivel 2** (`docs/SECURITY_REVIEW.md`):
+  - 6 hallazgos corregidos, entre ellos la sesión que no caducaba si se usaba: ahora dura 30 días absolutos.
+  - 4 abiertos con mitigación (A1: sin segundo factor en la administración).
+- **Trivy** en CI, fijado por digest.
+- **`docs/OPERATIONS.md`**: requisitos, primer despliegue, IA, copias y restauración, actualización y vuelta atrás, logs, rotación de secretos, incidencias y retención.
+
+### Resultados reales de pruebas (2026-12-17)
+- Backend Release: **391 pruebas, 383 correctas, 0 fallidas, 8 omitidas** (las mismas de M8: API real de Anthropic y fuentes en vivo). Compilación sin avisos.
+- Nuevas:
+  - `DatabaseRoleTests` 14/14.
+  - `DataProtectionKeyTests` 3/3.
+  - Latido del Worker en `QuartzClusterTests`.
+  - `SessionTests.Rotation_keeps_the_absolute_session_lifetime_from_login`.
+- Stack E2E recreado desde cero, con rol de ejecución, claves cifradas y contenedores endurecidos:
+  - Todos los servicios `healthy`.
+  - **E2E del stack 3/3.**
+  - La única clave de Data Protection en la base está cifrada (`encryptedSecret`).
+- **Recuperación ante desastre** (`test-backup-restore.sh`):
+  - Copia de 156 KB verificada (8 migraciones, 12 categorías, 2 usuarios, 2 ediciones, 10 artículos, 5 auditorías, 8 jobs).
+  - Tras `down -v`, el stack nuevo publicó otra edición (`01a28385…`).
+  - Al restaurar volvió la original (`01a28384…`).
+- Stack de producción en local con el certificado obligatorio:
+  - Todos los servicios `healthy` y sin el aviso de claves sin cifrar.
+  - Copia manual verificada.
+  - `--grant-role` con una cuenta o un rol inexistentes da un error claro y código 1.
+- Dependencias: `dotnet list package --vulnerable --include-transitive` sin vulnerabilidades; `npm audit` 0.
+- `init-env.sh`: crea el fichero con permisos 600 y rellena los 5 secretos. La segunda pasada no cambia nada (`cmp`). El PFX generado lo carga .NET en el stack.
+
+### Problemas encontrados y resueltos
+- **La sesión no caducaba si se usaba:** cada rotación del refresh token sumaba 30 días. Ahora la rotación hereda la caducidad del login.
+- **E2E del pipeline dependiente de la hora:**
+  - Si la prueba arrancaba cerca de las :15, la agrupación programada convertía una efeméride de la semilla en historia.
+  - El triaje la generaba como `News`, que nunca se aprueba sola, y la edición salía reducida.
+  - Solución: en la E2E el Worker no tiene disparos programados; solo los manuales de la prueba.
+- **Git Bash convertía `/CN=…` en una ruta de Windows** y `openssl req` fallaba. Ahora va `MSYS2_ARG_CONV_EXCL` en `init-env.sh` y `MSYS_NO_PATHCONV` en los scripts de copia. En Linux no influye.
+- **El primer latido del Worker** se emitía antes de arrancar Quartz y registraba un falso «no sano». Ahora espera al primer intervalo.
+- **`--grant-role` con datos erróneos** terminaba como fallo inesperado con traza. Ahora da un mensaje claro.
+- **Documentación desalineada:** `SECURITY.md` describía un render HTML con sanitizador que no existe y una retención de logs de 30 días; ahora describe el render real y la rotación por tamaño. También se corrigió la purga «pendiente» de `DATABASE.md`.
+
+### Pendiente / no verificado
+- **Despliegue en el servidor real del propietario:** no hay acceso desde aquí. Está verificado en local con el overlay de producción y `localhost`, pero no con un dominio real ni Let's Encrypt.
+- **Trivy no se ha ejecutado en local** (exigía descargar su imagen). Correrá en el primer CI de esta rama; si encuentra CRITICAL/HIGH con arreglo, el job falla.
+- La sintaxis del workflow de CI no se validó con un parser YAML en local.
+- Abiertos de la revisión: A1 (segundo factor en la administración), A2 (anonimizar la auditoría al borrar una cuenta), A3 (Caddy como root sin capacidades) y A4 (sin TLS interno con PostgreSQL).
+- No hay purga automática de `daily_usage` (objetivo de 13 meses).
+- Sigue aplazada la ejecución real con la API de Anthropic (M6).
+- Revisión legal de privacidad y términos.
+
+### Riesgos
+- Copias externas: el stack solo guarda copias en el propio servidor. Sacarlas fuera y cifradas es responsabilidad del propietario (`OPERATIONS.md` §5).
+- Perder `deploy/.env` (certificado de Data Protection) solo invalida los enlaces de correo pendientes, pero hay que guardarlo cifrado aparte.
+- Hasta que haya MFA, una contraseña de Admin robada da acceso completo a la administración. Lo limitan el bloqueo, los límites de intentos, la auditoría y la sesión absoluta.
 
 ## M8 — Archivo, búsqueda y pulido de experiencia (rama `feature/m8-archivo-busqueda`)
 

@@ -17,3 +17,14 @@ services:
     environment:
       DOTNET_ENVIRONMENT: Staging
       AI__Provider: Scripted
+      # Sin disparos programados: solo los manuales de la prueba mueven el pipeline. Si no, la agrupación de
+      # las :15 puede convertir las entradas de la semilla en historias (piezas News, que nunca se aprueban
+      # solas) antes del triaje, y la edición sale reducida según la hora a la que corra la prueba.
+      Scheduler__IngestCron: "0 0 0 1 1 ? 2099"
+      Scheduler__ClusterCron: "0 0 0 1 1 ? 2099"
+      Scheduler__CleanupCron: "0 0 0 1 1 ? 2099"
+      Scheduler__TriageCron: "0 0 0 1 1 ? 2099"
+      Scheduler__GenerateCron: "0 0 0 1 1 ? 2099"
+      Scheduler__EvaluateCron: "0 0 0 1 1 ? 2099"
+      Scheduler__PrepareEditionCron: "0 0 0 1 1 ? 2099"
+      Scheduler__PublishEditionCron: "0 0 0 1 1 ? 2099"

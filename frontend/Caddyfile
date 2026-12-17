@@ -1,3 +1,9 @@
+# Opciones globales: vacías en desarrollo; en producción, el correo de la cuenta ACME
+# (CADDY_GLOBAL_OPTIONS="email …", deploy/docker-compose.prod.yml).
+{
+	{$CADDY_GLOBAL_OPTIONS}
+}
+
 # SITE_ADDRESS=":80" en desarrollo (HTTP local); en producción, el dominio (TLS automático).
 {$SITE_ADDRESS::80} {
 	encode zstd gzip

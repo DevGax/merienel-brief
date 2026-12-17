@@ -72,14 +72,15 @@ jobs:
       # Secretos de un solo uso generados en el propio job (nunca se guardan).
       - name: Preparar deploy/.env
         run: |
-          cp deploy/.env.example deploy/.env
-          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" deploy/.env
-          sed -i "s|^JWT_SIGNING_KEY=.*|JWT_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')|" deploy/.env
+          # Mismo script que en un servidor: contraseñas, clave JWT y certificado de Data Protection.
+          bash deploy/scripts/init-env.sh
           sed -i "s|^INGESTION_CONTACT_URL=.*|INGESTION_CONTACT_URL=https://github.com/${{ github.repository }}|" deploy/.env
           # Admin de la E2E del pipeline (flujo 13): contraseña aleatoria, enmascarada en los logs.
           E2E_ADMIN_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::$E2E_ADMIN_PASSWORD"
           printf 'E2E_ADMIN_EMAIL=admin.e2e@example.com\nE2E_ADMIN_PASSWORD=%s\n' "$E2E_ADMIN_PASSWORD" | tee -a deploy/.env >> "$GITHUB_ENV"
+      # Carpeta de copias del servicio backup (usuario 70, postgres en Alpine), como en un servidor.
+      - run: sudo install -d -o 70 -g 70 -m 700 deploy/backups
       - name: Levantar el stack (API, Worker con IA guionizada, web, PostgreSQL, Mailpit)
         run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml -f deploy/docker-compose.e2e.yml up -d --build --wait
       - uses: actions/setup-node@v7
@@ -95,6 +96,19 @@ jobs:
         working-directory: frontend
         env:
           CI: 'true'
+      # Vulnerabilidades conocidas en las imágenes que se despliegan (SO y dependencias). Trivy como
+      # contenedor fijado por digest (v0.77.0), no con la acción: sus etiquetas fueron secuestradas en 2026.
+      # Falla con CRITICAL/HIGH que tengan arreglo publicado.
+      - name: Escaneo de imágenes (Trivy)
+        run: |
+          for image in merienel/api:local merienel/worker:local merienel/web:local postgres:17.12-alpine3.24; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache \
+              ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress "$image"
+          done
+      # Recuperación ante desastre: copia → borrar la base → stack nuevo → restaurar → vuelven los datos.
+      - name: Copia de seguridad y restauración probadas
+        run: bash deploy/scripts/test-backup-restore.sh
       - name: Logs del stack
         if: failure()
         run: docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml -f deploy/docker-compose.e2e.yml logs --no-color

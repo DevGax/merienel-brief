@@ -65,7 +65,9 @@ public sealed partial class RefreshTokenService(
             return new RefreshResult(RefreshOutcome.Reused, current.UserId);
         }
 
-        var next = NewToken(current.UserId, current.FamilyId, client, now, out var value);
+        // La rotación hereda la caducidad de la sesión: dura RefreshTokenDays desde el login, no desde el último
+        // uso, y obliga a volver a autenticarse aunque la sesión se use a diario (ASVS 3.3.2, docs/SECURITY_REVIEW.md).
+        var next = NewToken(current.UserId, current.FamilyId, client, now, out var value, current.ExpiresAt);
 
         // Reclamo atómico: solo una petición concurrente puede rotar este token.
         var claimed = await db.RefreshTokens
@@ -126,7 +128,7 @@ public sealed partial class RefreshTokenService(
         return new IssuedRefreshToken(value, token.ExpiresAt, familyId);
     }
 
-    private RefreshToken NewToken(Guid userId, Guid familyId, ClientInfo client, DateTimeOffset now, out string value)
+    private RefreshToken NewToken(Guid userId, Guid familyId, ClientInfo client, DateTimeOffset now, out string value, DateTimeOffset? sessionExpiresAt = null)
     {
         value = WebEncoders.Base64UrlEncode(RandomNumberGenerator.GetBytes(TokenBytes));
         return new RefreshToken
@@ -135,7 +137,7 @@ public sealed partial class RefreshTokenService(
             FamilyId = familyId,
             TokenHash = Hash(value),
             CreatedAt = now,
-            ExpiresAt = now.AddDays(options.Value.RefreshTokenDays),
+            ExpiresAt = sessionExpiresAt ?? now.AddDays(options.Value.RefreshTokenDays),
             CreatedIp = client.Ip,
             UserAgent = client.UserAgent is { Length: > 256 } ua ? ua[..256] : client.UserAgent,
         };

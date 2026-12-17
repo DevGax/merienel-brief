@@ -149,6 +149,36 @@ public sealed class QuartzClusterTests(PipelineApiFactory factory) : IAsyncLifet
     }
 
     /// <summary>Un «Worker» en este proceso: misma composición que el host real, con su propio id de instancia.</summary>
+    [Fact]
+    public async Task The_worker_heartbeat_tracks_the_scheduler_and_the_database()
+    {
+        var scheduler = await StartNodeAsync("nodo-latido");
+        var services = _nodes.Single(n => n.Scheduler == scheduler).Services;
+        var file = Path.Combine(Path.GetTempPath(), $"merienel-latido-{Guid.NewGuid():N}.alive");
+        var heartbeat = new WorkerHeartbeat(
+            services.GetRequiredService<ISchedulerFactory>(),
+            services.GetRequiredService<IServiceScopeFactory>(),
+            Microsoft.Extensions.Options.Options.Create(new WorkerHeartbeatOptions { HeartbeatFile = file }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<WorkerHeartbeat>.Instance);
+        try
+        {
+            Assert.True(await heartbeat.BeatAsync(Ct));
+            Assert.True(File.Exists(file));
+
+            // En espera (p. ej. a medio apagar) deja de estar sano y el fichero desaparece.
+            await scheduler.Standby(Ct);
+            Assert.False(await heartbeat.BeatAsync(Ct));
+            Assert.False(File.Exists(file));
+
+            await scheduler.Start(Ct);
+            Assert.True(await heartbeat.BeatAsync(Ct));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     private async Task<IScheduler> StartNodeAsync(string instanceId)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>

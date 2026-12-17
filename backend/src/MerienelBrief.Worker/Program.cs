@@ -27,6 +27,13 @@ try
     // Al parar, espera a que terminen los jobs en curso (stop_grace_period en Compose).
     builder.Services.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
 
+    // Latido para el HEALTHCHECK de la imagen (el Worker no expone HTTP; M9).
+    builder.Services.AddOptions<WorkerHeartbeatOptions>()
+        .Bind(builder.Configuration.GetSection(WorkerHeartbeatOptions.SectionName))
+        .ValidateDataAnnotations()
+        .ValidateOnStart();
+    builder.Services.AddHostedService<WorkerHeartbeat>();
+
     await builder.Build().RunAsync();
     return 0;
 }

@@ -1,0 +1,4 @@
+# Los scripts se ejecutan dentro de contenedores Linux (montados desde el repositorio): siempre LF,
+# también en un checkout de Windows con core.autocrlf.
+*.sh text eol=lf
+Caddyfile text eol=lf

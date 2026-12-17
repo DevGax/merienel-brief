@@ -1,0 +1,61 @@
+# Producción en servidor propio (docs/OPERATIONS.md). Encima de docker-compose.yml:
+#   docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build --wait
+# Requiere Docker Compose ≥ 2.24.4 (etiqueta !override). Nunca junto a mailpit.yml ni e2e.yml.
+#
+# - Caddy publica 80 y 443 (también HTTP/3) y obtiene y renueva el certificado de SITE_ADDRESS con ACME;
+#   HTTP redirige a HTTPS y HSTS ya va en el Caddyfile.
+# - Límites de memoria por servicio (ajustables en deploy/.env).
+# - ASPNETCORE_ENVIRONMENT / DOTNET_ENVIRONMENT = Production explícito: sin semillas de desarrollo, sin
+#   OpenAPI y sin el proveedor de IA guionizado.
+# - Claves de Data Protection cifradas con certificado obligatorio (ADR-032).
+
+x-limits: &limits
+  deploy:
+    resources:
+      limits:
+        memory: ${SERVICE_MEMORY_LIMIT:-768m}
+
+services:
+  postgres:
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEMORY_LIMIT:-1g}
+
+  migrator:
+    <<: *limits
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DataProtection__RequireKeyEncryption: "true"
+
+  api:
+    <<: *limits
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Claves de Data Protection siempre cifradas en producción (deploy/scripts/init-env.sh lo genera).
+      DataProtection__RequireKeyEncryption: "true"
+      DataProtection__CertificateBase64: ${DATA_PROTECTION_CERT_BASE64:?Falta DATA_PROTECTION_CERT_BASE64 (deploy/scripts/init-env.sh)}
+
+  worker:
+    <<: *limits
+    environment:
+      DOTNET_ENVIRONMENT: Production
+
+  backup:
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+
+  web:
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Falta SITE_ADDRESS (el dominio público, p. ej. brief.example.com)}
+      CADDY_GLOBAL_OPTIONS: "email ${ACME_EMAIL:?Falta ACME_EMAIL (avisos de Let's Encrypt)}"
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"

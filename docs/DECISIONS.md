@@ -124,7 +124,7 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
 - **Contexto:** el registro y la recuperación de contraseña no deben revelar si un email existe. Enviar el correo dentro de la petición haría que el tiempo de respuesta lo delatara, y un fallo de SMTP devolvería un 500.
 - **Decisión:** los casos de uso encolan el mensaje en un `Channel` acotado (1000) y un `BackgroundService` lo envía por SMTP con MailKit, con 3 reintentos (2 s, 10 s, 30 s). Plantillas en español, texto plano + HTML. En desarrollo y en las E2E, Mailpit captura todo (`deploy/docker-compose.mailpit.yml`, `deploy/docker-compose.dev.yml`). Las claves de Data Protection (firman los enlaces de verificación y restablecimiento) se guardan en PostgreSQL (`app.data_protection_keys`), para que los enlaces sigan valiendo tras reinicios o con varias instancias.
 - **Alternativas:** outbox persistente en BD con un job de Quartz (más robusto, pero Quartz llega en M5); proveedor transaccional por API (dependencia externa innecesaria por ahora).
-- **Consecuencias:** si la API se reinicia con correos en cola, esos correos se pierden; el usuario puede pedir otro enlace. Se revisará al llegar Quartz (M5) para pasarlo a una outbox persistente. Las claves de Data Protection no están cifradas en reposo (dependen de la protección de la BD); pendiente de revisar en M9.
+- **Consecuencias:** si la API se reinicia con correos en cola, esos correos se pierden; el usuario puede pedir otro enlace. Se revisará al llegar Quartz (M5) para pasarlo a una outbox persistente. Las claves de Data Protection no estaban cifradas en reposo; desde M9 se cifran con certificado (ADR-032).
 
 ## ADR-023 — Temporizador de lectura: bloqueo de fila, relevo por pestaña y pausa con `fetch keepalive`
 **Estado:** Aceptada · 2026-12-15 (M4)
@@ -301,3 +301,69 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
   - El idioma de búsqueda es solo español; los textos en otros idiomas se buscan sin raíces correctas.
   - La E2E del pipeline necesita un stack recién creado (consume las efemérides y publica la edición de hoy).
   - El LCP de `/hoy` queda en unos 2,3–2,4 s con el perfil estricto: poco margen. Bajar más requiere subconjuntos de fuentes o precargar las dependencias de los chunks diferidos.
+
+## ADR-031 — Rol de base de datos de ejecución, separado del propietario
+**Estado:** Aceptada · 2026-12-17 (M9)
+- **Contexto:**
+  - API y Worker conectaban con el propietario del esquema, que podía alterar tablas, desactivar el trigger append-only de `audit_logs` y borrar el historial de migraciones.
+  - Una inyección SQL o un fallo de código tendría todo ese poder.
+- **Decisión:**
+  - Solo el `migrator` usa el propietario (`POSTGRES_USER`). Tras migrar, `DatabaseRoles.EnsureRuntimeRoleAsync` crea o actualiza el rol de ejecución (`POSTGRES_APP_USER`, `merienel_app` por defecto).
+  - Ese rol es `LOGIN` sin superusuario, sin `CREATEDB`, sin `CREATEROLE` y sin `BYPASSRLS`.
+  - Tiene `SELECT/INSERT/UPDATE/DELETE` en las tablas y `USAGE/SELECT` en las secuencias de `app`, `identity` y `quartz`. No tiene `CREATE` ni `TEMPORARY`.
+  - En `audit_logs` solo puede `SELECT` e `INSERT`; el historial de migraciones solo lo lee.
+  - La operación es idempotente y rota la contraseña en cada despliegue; se niega a usar el propietario o una contraseña de menos de 16 caracteres.
+  - Las copias se hacen con `--no-owner --no-acl`: al restaurar, el migrador vuelve a conceder los permisos.
+- **Alternativas descartadas:**
+  - Un script SQL en `docker-entrypoint-initdb.d`: solo corre con el volumen vacío y no sigue las tablas nuevas.
+  - `ALTER DEFAULT PRIVILEGES`: no cubre tablas ya creadas ni la revocación selectiva de la auditoría.
+  - Seguir con el propietario y confiar en el trigger: el propietario puede desactivarlo.
+- **Consecuencias:**
+  - Cada migración nueva queda cubierta en el siguiente despliegue, porque el migrador vuelve a conceder sobre todas las tablas.
+  - `DatabaseRoleTests` prueba 11 sentencias denegadas.
+  - Un `.env` existente necesita `POSTGRES_APP_PASSWORD` (`init-env.sh`).
+
+## ADR-032 — Claves de Data Protection cifradas con certificado
+**Estado:** Aceptada · 2026-12-17 (M9)
+- **Contexto:**
+  - Las claves de Data Protection firman los tokens de verificación de correo y de restablecimiento de contraseña.
+  - Se guardaban en claro en `data_protection_keys`: con una copia de la base se podían falsificar enlaces de restablecimiento.
+- **Decisión:**
+  - Certificado RSA 3072 autofirmado, en el entorno como PFX en Base64 con contraseña (`DATA_PROTECTION_CERT_BASE64` y `_PASSWORD`). `init-env.sh` lo genera.
+  - `ProtectKeysWithCertificate` con el actual y `UnprotectKeysWithAnyCertificate` con el actual y, si hay, el anterior (`DATA_PROTECTION_PREVIOUS_CERT_*`): así se rota sin invalidar tokens.
+  - En producción el overlay exige el certificado y `DataProtection:RequireKeyEncryption=true`. Sin él la API no arranca.
+  - Un Base64 inválido o un certificado que no sea RSA o no tenga clave privada se rechazan al arrancar.
+- **Alternativas descartadas:**
+  - Claves en un volumen de ficheros: otro volumen que respaldar, y seguirían en claro.
+  - Azure Key Vault o similar: dependencia de un proveedor para un despliegue en servidor propio.
+  - Docker secrets en ficheros: Compose sin Swarm los monta igual desde el host. La variable de entorno es más simple y está al mismo nivel que la clave JWT.
+- **Consecuencias:**
+  - Una copia de la base sola ya no basta para falsificar tokens.
+  - Perder el certificado solo invalida los enlaces de correo pendientes; hay que guardarlo con el `.env`.
+  - Probado en `DataProtectionKeyTests` y en el stack.
+
+## ADR-033 — Despliegue de producción: overlay de Compose, Caddy con TLS, copias verificadas y contenedores endurecidos
+**Estado:** Aceptada · 2026-12-17 (M9)
+- **Contexto:** el brief exige poder desplegar en un servidor propio, con TLS, copias, logs con retención y una revisión de seguridad.
+- **Decisión:**
+  - **Compose:** `docker-compose.yml` es la base para todos los entornos. `docker-compose.prod.yml` añade:
+    - Production y certificado de Data Protection obligatorio.
+    - Límites de memoria.
+    - `SITE_ADDRESS` y `ACME_EMAIL` obligatorios.
+    - Puertos 80, 443 y 443/udp.
+  - **TLS:** Caddy obtiene y renueva el certificado (Let's Encrypt, ACME). Las opciones globales entran por `{$CADDY_GLOBAL_OPTIONS}`, vacías fuera de producción.
+  - **Copias:** el servicio `backup` (misma imagen que PostgreSQL, UID 70) hace un `pg_dump` diario con SHA-256 y retención, y prueba cada copia restaurándola en una base temporal. `restore.sh` restaura con confirmación. `test-backup-restore.sh` prueba la recuperación completa en CI.
+  - **Endurecimiento:**
+    - `read_only`, `tmpfs /tmp`, `cap_drop: ALL` y `no-new-privileges` en todos los servicios menos PostgreSQL, que solo lleva `no-new-privileges`. Caddy recupera `NET_BIND_SERVICE`.
+    - Comprobaciones de salud en todos los servicios. La del Worker es un latido en fichero: el scheduler está en marcha y la base responde.
+  - **Logs:** `json-file` con 10 MB × 5 por contenedor.
+  - **Escaneo:** Trivy fijado por digest en CI.
+- **Alternativas descartadas:**
+  - Kubernetes o Swarm: demasiado para un servidor.
+  - Nginx con certbot: dos piezas que coordinar para lo que Caddy hace solo.
+  - Copias con una imagen de terceros: otra dependencia; `pg_dump` y `sh` bastan.
+  - Endpoint HTTP de salud en el Worker: abriría un puerto solo para eso.
+- **Consecuencias:**
+  - La E2E de CI desactiva los disparos programados del Worker. Si no, la agrupación de las :15 podía convertir la semilla en noticias, que nunca se aprueban solas, según la hora a la que corriera la prueba.
+  - Las copias externas y cifradas son responsabilidad del propietario (`OPERATIONS.md` §5).
+  - Caddy sigue corriendo como root dentro del contenedor, sin capacidades (riesgo A3 de `SECURITY_REVIEW.md`).

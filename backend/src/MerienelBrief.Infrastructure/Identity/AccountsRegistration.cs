@@ -22,11 +22,8 @@ public static class AccountsRegistration
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        // Claves de Data Protection en PostgreSQL: los enlaces de correo siguen valiendo tras reinicios
-        // y con varias instancias de la API.
-        services.AddDataProtection()
-            .SetApplicationName("merienel-brief")
-            .PersistKeysToDbContext<AppDbContext>();
+        // Claves de Data Protection en PostgreSQL y, con certificado, cifradas en reposo (ADR-032).
+        services.AddMerienelDataProtection(configuration);
 
         services.AddIdentityCore<AppUser>()
             .AddRoles<AppRole>()

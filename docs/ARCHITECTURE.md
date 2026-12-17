@@ -158,12 +158,14 @@ Ver `CONTENT_PIPELINE.md`. Resumen: jobs Quartz en el Worker (ingesta → cluste
 
 - Serilog → JSON en stdout (Docker recoge y rota logs con `max-size`/`max-file`).
 - Correlation ID por petición y por ejecución de job (`RunId`) en todos los logs.
-- Health checks: `/health/live` y `/health/ready` en la API (BD). El Worker no expone HTTP; su salud se ve en `quartz.qrtz_scheduler_state` (check-in de cada nodo) y en `/admin/runs`. Un endpoint de salud interno del Worker queda para M9. El estado del proveedor IA se muestra en admin, pero **no** hace fallar `ready` de la API.
+- Health checks: `/health/live` y `/health/ready` en la API (BD). El Worker no expone HTTP; su salud se ve en `quartz.qrtz_scheduler_state` (check-in de cada nodo) y en `/admin/runs`. Desde M9, el Worker escribe un latido en `/tmp/merienel-worker.alive` cada 30 s si el scheduler está en marcha y la base responde, y lo borra si no. El `HEALTHCHECK` del contenedor exige que tenga menos de 120 s (ADR-033). El estado del proveedor IA se muestra en admin, pero **no** hace fallar `ready` de la API.
 - Métricas de negocio en BD (consultables en admin): ejecuciones, coste IA, artículos por estado. OpenTelemetry se deja como evolución (ADR futuro), no en MVP.
 
 ## 10. Configuración y secretos
 
-Options pattern con validación al arranque (`ValidateOnStart`). Secretos solo por variables de entorno / `docker secrets` / user-secrets en desarrollo. `.env.example` sin valores reales. Ver `SECURITY.md`.
+Options pattern con validación al arranque (`ValidateOnStart`). Secretos solo por variables de entorno / `docker secrets` / user-secrets en desarrollo. `.env.example` sin valores reales; `deploy/scripts/init-env.sh` genera los secretos. Ver `SECURITY.md`.
+
+Despliegue en producción: `docker-compose.yml` + `docker-compose.prod.yml` (Caddy con TLS automático, copias verificadas, contenedores endurecidos), descrito en `OPERATIONS.md` y ADR-033.
 
 ## 11. Evolución prevista (sin hipotecar el futuro)
 

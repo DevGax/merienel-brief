@@ -105,7 +105,7 @@ Un item pertenece como mucho a un cluster, así que la relación es la columna `
 | Tabla | Columnas clave | Restricciones / índices |
 |---|---|---|
 | `daily_usage` | (`user_id`, `usage_date`) PK, `consumed_seconds` CHECK 0..600, `last_credited_at`, `active_session_id`, `exhausted_at` | Sin `xmin`: se bloquea con `FOR UPDATE` (ADR-023) |
-| `reading_sessions` | `id`, `user_id`, `article_id`, `edition_id`, `kind` (`DailyEdition/Archive`), `client_instance_id`, `usage_date`, `started_at`, `last_heartbeat_at`, `last_sequence`, `credited_seconds` | índice (`user_id`, `started_at` DESC); purga a 90 días (pendiente, M9) |
+| `reading_sessions` | `id`, `user_id`, `article_id`, `edition_id`, `kind` (`DailyEdition/Archive`), `client_instance_id`, `usage_date`, `started_at`, `last_heartbeat_at`, `last_sequence`, `credited_seconds` | índice (`user_id`, `started_at` DESC); purga a 90 días (`CleanupJob`, M5) |
 | `reading_history` | (`user_id`, `article_id`) PK, `first_read_at`, `last_read_at`, `total_seconds`, `completed` | índice (`user_id`, `last_read_at` DESC) |
 | `saved_articles` | (`user_id`, `article_id`) PK, `saved_at` | |
 | `user_question_answers` | `id`, `user_id`, `question_id`, `selected_option`, `is_correct`, `answered_at` | UNIQUE(`user_id`, `question_id`) — sin rankings |
@@ -131,4 +131,9 @@ Un item pertenece como mucho a un cluster, así que la relación es la columna `
 - Esquema `quartz`: las tablas de Quartz.NET se generan con `Quartz.EntityFrameworkCore` (`AddQuartzTables`) en la migración `IngestionAndScheduling`. Se comprobó que columnas e índices (16) coinciden con el `tables_postgres.sql` oficial. Los schedulers arrancan con `SchemaProvisioning.Validate`: comprueban el esquema y no lo crean.
 - `AiGenerationPipeline` (M6): tablas `article_claims`, `claim_evidence`, `quality_evaluations` y `ai_usage_records`, columnas de triaje en `story_clusters` y `topic_backlog`, y origen y calidad en `articles`. El valor por defecto de `story_clusters.triage_status` se corrigió a mano a `'Pending'`, porque EF generaba `''` y violaba su CHECK.
 - `ArchiveAndSearch` (M8): extensión `unaccent` en el esquema `app`, configuración de búsqueda `app.es_unaccent` (copia de `spanish` con `unaccent` antes de `spanish_stem`), columna generada `articles.search_vector` e índice GIN. Es SQL a mano en la migración: el modelo de EF no cambia.
+- **Roles de conexión (M9, ADR-031):**
+  - El migrador conecta con el propietario (`POSTGRES_USER`) y, tras migrar, crea o actualiza el rol de ejecución `merienel_app` (`POSTGRES_APP_USER` y `POSTGRES_APP_PASSWORD`).
+  - API y Worker usan ese rol: DML en `app`, `identity` y `quartz`, sin DDL. En `audit_logs` solo `SELECT` e `INSERT`; el historial de migraciones es de solo lectura.
+  - `DatabaseRoleTests` lo comprueba.
+- **Copias (M9):** `pg_dump` diario en formato custom con `--no-owner --no-acl`, verificado con una restauración en una base temporal; restauración con `deploy/scripts/restore.sh` (`OPERATIONS.md` §5).
 - Datos semilla: roles, 12 categorías y las fuentes iniciales de `SourceSeed` (migraciones `IngestionAndScheduling` y `WikidataEphemerides`; ver `CONTENT_PIPELINE.md` §2.2). Extensiones `pg_trgm` y `unaccent` (esta, de confianza: la crea el propietario de la base sin superusuario). Solo desarrollo y E2E: `--seed-dev-edition` y `--seed-dev-pipeline` (rechazados en Production; ADR-030). Sin contenido inventado en producción; los artículos de ejemplo de la landing se marcan `is_sample`.

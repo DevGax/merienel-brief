@@ -14,6 +14,7 @@ playwright-report-fullstack/
 test-results/
 
 # Entorno y secretos (nunca al repositorio)
+deploy/backups/
 .env
 .env.*
 !.env.example

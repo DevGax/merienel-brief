@@ -28,4 +28,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS worker
 WORKDIR /app
 COPY --from=build /out/worker ./
 USER $APP_UID
+# El Worker no expone HTTP: WorkerHeartbeat toca este fichero cada 30 s si Quartz corre y PostgreSQL
+# responde, y lo borra si no. Sano mientras el fichero exista y tenga menos de 2 minutos.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["bash", "-c", "f=/tmp/merienel-worker.alive; [ -f \"$f\" ] && [ $(( $(date +%s) - $(stat -c %Y \"$f\") )) -lt 120 ]"]
 ENTRYPOINT ["dotnet", "MerienelBrief.Worker.dll"]

@@ -13,11 +13,13 @@ Publicación digital de microaprendizaje: una edición diaria, la misma para tod
 ## Arranque rápido (stack completo en Docker)
 
 ```
-cp deploy/.env.example deploy/.env      # rellena POSTGRES_PASSWORD, JWT_SIGNING_KEY (openssl rand -base64 48) e INGESTION_CONTACT_URL (https)
+bash deploy/scripts/init-env.sh        # crea deploy/.env con contraseñas, clave JWT y certificado; añade INGESTION_CONTACT_URL (https)
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml -f deploy/docker-compose.mailpit.yml up -d --build
 ```
 
 Abre http://localhost:8080. El servicio `migrator` aplica las migraciones y termina; después arrancan `api` y `web` (Caddy). Con `docker-compose.mailpit.yml`, los correos (verificación, contraseña) se ven en http://localhost:8025 y no salen a Internet; en producción se omite y se configuran `SMTP_*` reales.
+
+**Producción** (servidor propio con dominio, TLS automático y copias diarias): [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Desarrollo local
 

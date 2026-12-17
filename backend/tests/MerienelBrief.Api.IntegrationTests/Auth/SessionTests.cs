@@ -123,6 +123,27 @@ public sealed class SessionTests(PostgresApiFactory factory)
     }
 
     [Fact]
+    public async Task Rotation_keeps_the_absolute_session_lifetime_from_login()
+    {
+        var (client, session, _) = await factory.SignedInClientAsync();
+        using var _c = client;
+        // La sesión se abrió hace 29 días: rotar no la alarga otros 30.
+        var loginExpiry = DateTimeOffset.UtcNow.AddDays(1);
+        await factory.WithDbAsync(db => db.RefreshTokens
+            .Where(t => t.UserId == session.User.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.ExpiresAt, loginExpiry), Ct));
+
+        var refresh = await client.PostEmptyAsync("/api/v1/auth/refresh");
+
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+        await factory.WithDbAsync(async db =>
+        {
+            var active = await db.RefreshTokens.SingleAsync(t => t.UserId == session.User.Id && t.RevokedAt == null, Ct);
+            Assert.Equal(loginExpiry, active.ExpiresAt, TimeSpan.FromMilliseconds(1));
+        });
+    }
+
+    [Fact]
     public async Task Logout_revokes_the_session_and_clears_the_cookie()
     {
         var (client, session, _) = await factory.SignedInClientAsync();
