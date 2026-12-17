@@ -1,8 +1,10 @@
 using System.Text;
 using MerienelBrief.Domain.Accounts;
+using MerienelBrief.Domain.Audit;
 using MerienelBrief.Domain.Common;
 using MerienelBrief.Infrastructure.Email;
 using MerienelBrief.Infrastructure.Persistence;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +26,8 @@ public sealed partial class AccountService(
     IOptions<AuthOptions> options,
     TimeProvider clock,
     Application.Library.LibraryService library,
+    MfaService mfa,
+    IDataProtectionProvider protection,
     ILogger<AccountService> logger)
 {
     public const int DisplayNameMaxLength = 80;
@@ -150,13 +154,76 @@ public sealed partial class AccountService(
             return new LoginResult(LoginOutcome.EmailNotVerified);
         }
 
+        // Con segundo factor, la contraseña solo da un reto. Los intentos fallidos no se ponen a cero hasta superar
+        // también el código: si no, acertar la contraseña permitiría probar códigos sin límite.
+        if (user.TwoFactorEnabled)
+        {
+            return new LoginResult(LoginOutcome.MfaRequired, Challenge: CreateChallenge(user));
+        }
+
+        return new LoginResult(LoginOutcome.Success, await CompleteLoginAsync(user, client, mfa: false, cancellationToken));
+    }
+
+    /// <summary>Segundo paso del acceso: reto de <see cref="LoginAsync"/> y código TOTP o de recuperación.</summary>
+    public async Task<LoginResult> CompleteMfaLoginAsync(string challenge, string code, ClientInfo client, CancellationToken cancellationToken)
+    {
+        if (ReadChallenge(challenge) is not { } parsed
+            || await users.FindByIdAsync(parsed.UserId.ToString()) is not { } user
+            || user.SecurityStamp != parsed.Stamp
+            || !user.TwoFactorEnabled
+            || user.BlockedAt is not null
+            || await users.IsLockedOutAsync(user))
+        {
+            return new LoginResult(LoginOutcome.InvalidCredentials);
+        }
+
+        if (!await mfa.VerifyCodeAsync(user, code))
+        {
+            await users.AccessFailedAsync(user);
+            if (await users.IsLockedOutAsync(user))
+            {
+                LogLockedOut(logger, user.Id);
+            }
+
+            return new LoginResult(LoginOutcome.InvalidCredentials);
+        }
+
+        return new LoginResult(LoginOutcome.Success, await CompleteLoginAsync(user, client, mfa: true, cancellationToken));
+    }
+
+    private async Task<SessionTokens> CompleteLoginAsync(AppUser user, ClientInfo client, bool mfa, CancellationToken cancellationToken)
+    {
         await users.ResetAccessFailedCountAsync(user);
         user.LastLoginAt = clock.GetUtcNow();
         await users.UpdateAsync(user);
 
-        var refresh = await refreshTokens.IssueAsync(user.Id, client, cancellationToken);
-        return new LoginResult(LoginOutcome.Success, await CreateSessionAsync(user, refresh));
+        var refresh = await refreshTokens.IssueAsync(user.Id, client, cancellationToken, mfa);
+        return await CreateSessionAsync(user, refresh);
     }
+
+    /// <summary>Reto firmado con Data Protection, válido 5 minutos y ligado al sello de seguridad de la cuenta.</summary>
+    private MfaChallenge CreateChallenge(AppUser user)
+    {
+        var lifetime = TimeSpan.FromMinutes(5);
+        var value = ChallengeProtector.Protect($"{user.Id:N}|{user.SecurityStamp}", lifetime);
+        return new MfaChallenge(value, clock.GetUtcNow().Add(lifetime));
+    }
+
+    private (Guid UserId, string Stamp)? ReadChallenge(string challenge)
+    {
+        try
+        {
+            var payload = ChallengeProtector.Unprotect(challenge);
+            return payload.Split('|') is [var id, var stamp] && Guid.TryParseExact(id, "N", out var userId) ? (userId, stamp) : null;
+        }
+        catch (System.Security.Cryptography.CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    private ITimeLimitedDataProtector ChallengeProtector =>
+        protection.CreateProtector("MerienelBrief.Mfa.LoginChallenge.v1").ToTimeLimitedDataProtector();
 
     public async Task<(RefreshOutcome Outcome, SessionTokens? Session)> RefreshAsync(string presented, ClientInfo client, CancellationToken cancellationToken)
     {
@@ -314,7 +381,11 @@ public sealed partial class AccountService(
         return new AccountExportDto(clock.GetUtcNow(), profile, preferences, sessions, reading);
     }
 
-    /// <summary>Borrado físico de la cuenta y sus datos en cascada (RGPD, docs/DATABASE.md).</summary>
+    /// <summary>
+    /// Borrado físico de la cuenta y sus datos en cascada (RGPD, docs/DATABASE.md). En la misma transacción se
+    /// anonimiza la auditoría: el actor y la IP de sus acciones, y el objeto y los datos de las acciones sobre su
+    /// cuenta (ADR-034). Queda un registro <c>account.deleted</c> sin datos personales.
+    /// </summary>
     public async Task<bool> DeleteAccountAsync(Guid userId, string password)
     {
         var user = await RequireUserAsync(userId);
@@ -323,20 +394,34 @@ public sealed partial class AccountService(
             return false;
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var anonymized = await db.Database
+            .SqlQuery<int>($"SELECT app.anonymize_audit_subject({userId}) AS \"Value\"")
+            .SingleAsync();
+
         var deleted = await users.DeleteAsync(user);
         if (!deleted.Succeeded)
         {
             throw new InvalidOperationException("No se pudo borrar la cuenta: " + string.Join(", ", deleted.Errors.Select(e => e.Code)));
         }
 
+        db.AuditLogs.Add(AuditLog.Record(
+            AuditActor.System, "account.deleted", "user", AnonymizedSubject, before: null,
+            after: $$"""{"auditRowsAnonymized":{{anonymized}}}""", clock.GetUtcNow()));
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
+
         LogDeleted(logger, userId);
         return true;
     }
 
+    /// <summary>Valor de <c>entity_id</c> de los registros sobre una cuenta borrada (lo fija la función SQL).</summary>
+    public const string AnonymizedSubject = "anonimizado";
+
     private async Task<SessionTokens> CreateSessionAsync(AppUser user, IssuedRefreshToken refresh)
     {
         var roles = (await users.GetRolesAsync(user)).Order(StringComparer.Ordinal).ToList();
-        return new SessionTokens(accessTokens.Issue(user.Id, roles), refresh, new UserSummary(user.Id, user.Email!, user.DisplayName, roles));
+        return new SessionTokens(accessTokens.Issue(user.Id, roles, refresh.Mfa), refresh, new UserSummary(user.Id, user.Email!, user.DisplayName, roles, user.TwoFactorEnabled));
     }
 
     private async Task<ProfileDto> ToProfileAsync(AppUser user)

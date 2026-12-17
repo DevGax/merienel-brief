@@ -71,6 +71,8 @@ Todos los servicios deben estar `healthy`, salvo `migrator`, que termina con có
 ### 3.3 Generar y publicar la edición de hoy
 
 1. Entra en http://localhost:8090/entrar con `admin.demo@example.com` y tu contraseña.
+   - Desde M10, la mesa exige verificación en dos pasos. La primera vez, al ir a `/admin` te lleva a *Tu cuenta → Verificación en dos pasos*. Pulsa «Configurar», añade la clave a una app de autenticación del móvil (o a la de tu gestor de contraseñas), escribe el código y guarda los códigos de recuperación.
+   - A partir de ahí, cada vez que entres te pedirá el código después de la contraseña.
 2. Ve a `/hoy`: verás la edición sembrada con fecha de ayer. Apunta el titular.
 3. **Ajustes** (`/admin/ajustes`): marca «Aprobar automáticamente lo que supere el umbral», pon «Efemérides» a 4 y guarda.
 4. **Ejecuciones** (`/admin/ejecuciones`): elige cada job y pulsa «Ejecutar ahora», en este orden, esperando a que cada uno termine («Actualizar»): `triage` → `generate` → `evaluate` → `publish-edition`.
@@ -147,6 +149,8 @@ Sobre el modo A. Para repetir las de tiempo, usa una cuenta nueva: el presupuest
 | 4 | Falla la contraseña 5 veces | La cuenta se bloquea; «He olvidado mi contraseña» y el enlace de Mailpit la desbloquean |
 | 5 | Registra el mismo correo otra vez | La misma respuesta que la primera vez: no revela que existe |
 | 6 | Cambia la contraseña desde el perfil con otra sesión abierta en otro navegador | La otra sesión se cierra; la actual sigue |
+| 6a | Activa la verificación en dos pasos en el perfil, sal y vuelve a entrar | Tras la contraseña pide el código; uno erróneo da error y el de la app entra |
+| 6b | Entra con un código de recuperación y luego intenta usarlo otra vez | La primera vez entra; la segunda no |
 
 ### Lectura y límite de diez minutos
 
@@ -177,6 +181,9 @@ Sobre el modo A. Para repetir las de tiempo, usa una cuenta nueva: el presupuest
 | 19 | Rechaza una pieza sin nota | No te deja: la nota es obligatoria |
 | 20 | Da a una cuenta el rol `Editor` (`--grant-role … Editor`) y entra con ella | Ve Artículos, Ediciones y Ejecuciones, pero no Ajustes, Usuarios ni Fuentes, y no puede lanzar jobs |
 | 21 | Con una cuenta lectora, ve a `/admin` | No entra |
+| 21a | Da el rol `Editor` a una cuenta sin verificación en dos pasos y ve a `/admin` | Te lleva al perfil para activarla; después entra |
+| 21b | Como Admin, en **Usuarios**, pulsa «Restablecer dos pasos» en otra cuenta | Esa cuenta pierde la verificación y sus sesiones se cierran |
+| 21c | Borra una cuenta que un Admin bloqueó antes y mira **Auditoría** | Las filas sobre ella aparecen como «anonimizado» y hay una de `account.deleted` |
 | 22 | Abre **Auditoría** tras hacer cambios | Cada acción de administración aparece con actor y fecha |
 | 23 | Guarda ajustes en dos pestañas a la vez | La segunda avisa de que otra persona los ha cambiado y ofrece recargar |
 | 24 | Bloquea una cuenta desde **Usuarios** | Esa cuenta no puede entrar |

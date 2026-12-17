@@ -10,13 +10,17 @@ import {
 import { AuthService } from '../../core/auth/auth.service';
 import { roleGuard } from './role.guard';
 
-function withRoles(roles: string[]) {
+function withRoles(roles: string[], mfa = true) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       {
         provide: AuthService,
-        useValue: { whenReady: () => Promise.resolve('authenticated'), user: () => ({ roles }) },
+        useValue: {
+          whenReady: () => Promise.resolve('authenticated'),
+          user: () => ({ roles }),
+          mfaVerified: () => mfa,
+        },
       },
     ],
   });
@@ -38,6 +42,14 @@ describe('roleGuard', () => {
     withRoles(['Reader']);
     const result = await run('Editor', 'Admin');
     expect(TestBed.inject(Router).serializeUrl(result as UrlTree)).toBe('/hoy');
+  });
+
+  it('lleva a un editor sin verificación en dos pasos a configurarla en su perfil', async () => {
+    withRoles(['Reader', 'Editor'], false);
+    const result = await run('Editor', 'Admin');
+    expect(TestBed.inject(Router).serializeUrl(result as UrlTree)).toBe(
+      '/perfil?verificacion=requerida#verificacion',
+    );
   });
 
   it('reserva los ajustes al Admin', async () => {

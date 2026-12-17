@@ -173,7 +173,12 @@ public sealed class SettingsAndUsersTests(PipelineApiFactory factory) : IAsyncLi
 
         var session = await reader.LoginAsync(email);
         Assert.Contains(SystemRoles.Editor, session.User.Roles);
+        Assert.False(session.Mfa);
         reader.DefaultRequestHeaders.Authorization = new("Bearer", session.AccessToken);
+
+        // El rol solo no basta: la mesa exige una sesión con segundo factor (ADR-035).
+        Assert.Equal("mfa-required", await ProblemCode(await reader.GetAsync("/api/v1/admin/articles", Ct), HttpStatusCode.Forbidden));
+        await reader.EnrollMfaAsync();
         Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync("/api/v1/admin/articles", Ct)).StatusCode);
 
         var demoted = await Read<AdminUserDto>(await admin.PutAsJsonAsync($"/api/v1/admin/users/{userId}/role", new SetRoleRequest(SystemRoles.Reader), Json, Ct));

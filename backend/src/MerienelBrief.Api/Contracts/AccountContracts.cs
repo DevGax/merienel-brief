@@ -22,7 +22,19 @@ public sealed record UpdateProfileRequest(string? DisplayName, string? TimeZone)
 
 public sealed record PreferencesRequest(ThemePreference Theme, int FontScalePercent, bool ReducedMotion, IReadOnlyList<Guid> PreferredCategoryIds);
 
-public sealed record SessionResponse(string AccessToken, DateTimeOffset AccessTokenExpiresAt, UserSummary User);
+/// <param name="Mfa">La sesión superó el segundo factor (lo exigen las rutas de Editor y Admin).</param>
+public sealed record SessionResponse(string AccessToken, DateTimeOffset AccessTokenExpiresAt, UserSummary User, bool Mfa);
+
+/// <summary>Respuesta de <c>/auth/login</c> cuando la cuenta tiene segundo factor: no hay sesión todavía.</summary>
+public sealed record MfaChallengeResponse(bool MfaRequired, string Challenge, DateTimeOffset ExpiresAt);
+
+public sealed record MfaLoginRequest(string Challenge, string Code);
+
+public sealed record MfaCodeRequest(string Code);
+
+public sealed record MfaDisableRequest(string Password, string Code);
+
+public sealed record RecoveryCodesResponse(IReadOnlyList<string> RecoveryCodes);
 
 public sealed record AcceptedResponse(string Message);
 
@@ -34,6 +46,11 @@ internal static class Rules
         .NotEmpty().WithMessage("Escribe tu correo.")
         .MaximumLength(EmailMaxLength).WithMessage("El correo es demasiado largo.")
         .EmailAddress().WithMessage("La dirección de correo no es válida.");
+
+    /// <summary>Código de 6 dígitos de la app o código de recuperación (<c>XXXXX-XXXXX</c>).</summary>
+    public static IRuleBuilderOptions<T, string> MfaCode<T>(this IRuleBuilder<T, string> rule) => rule
+        .NotEmpty().WithMessage("Escribe el código.")
+        .MaximumLength(32).WithMessage("El código es demasiado largo.");
 
     public static IRuleBuilderOptions<T, string> PresentPassword<T>(this IRuleBuilder<T, string> rule) => rule
         .NotEmpty().WithMessage("Escribe la contraseña.")
@@ -100,6 +117,29 @@ internal sealed class ChangePasswordRequestValidator : AbstractValidator<ChangeP
     {
         RuleFor(r => r.CurrentPassword).PresentPassword();
         RuleFor(r => r.NewPassword).PresentPassword();
+    }
+}
+
+internal sealed class MfaLoginRequestValidator : AbstractValidator<MfaLoginRequest>
+{
+    public MfaLoginRequestValidator()
+    {
+        RuleFor(r => r.Challenge).NotEmpty().MaximumLength(2_000);
+        RuleFor(r => r.Code).MfaCode();
+    }
+}
+
+internal sealed class MfaCodeRequestValidator : AbstractValidator<MfaCodeRequest>
+{
+    public MfaCodeRequestValidator() => RuleFor(r => r.Code).MfaCode();
+}
+
+internal sealed class MfaDisableRequestValidator : AbstractValidator<MfaDisableRequest>
+{
+    public MfaDisableRequestValidator()
+    {
+        RuleFor(r => r.Password).PresentPassword();
+        RuleFor(r => r.Code).MfaCode();
     }
 }
 

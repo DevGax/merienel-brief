@@ -190,4 +190,12 @@ public sealed class AdminUsersController(AdminUsersService users) : ControllerBa
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     public Task<AdminUserDto> Unblock(Guid id, CancellationToken cancellationToken) =>
         users.UnblockAsync(id, HttpContext.ToAuditActor(), cancellationToken);
+
+    /// <summary>Quita el segundo factor de otra cuenta (dispositivo perdido) y cierra todas sus sesiones.</summary>
+    [HttpPost("{id:guid}/mfa/reset")]
+    [ProducesResponseType<AdminUserDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    public Task<AdminUserDto> ResetMfa(Guid id, CancellationToken cancellationToken) =>
+        users.ResetMfaAsync(id, HttpContext.ToAuditActor(), cancellationToken);
 }

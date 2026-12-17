@@ -26,5 +26,11 @@ public sealed class RefreshToken
 
     public string? UserAgent { get; init; }
 
+    /// <summary>
+    /// Momento en que la sesión superó el segundo factor (M10, ADR-035). Se hereda en cada rotación: el access token
+    /// de una sesión así lleva <c>amr=mfa</c>, que exigen las políticas de Editor y Admin.
+    /// </summary>
+    public DateTimeOffset? MfaVerifiedAt { get; set; }
+
     public bool IsActive(DateTimeOffset now) => RevokedAt is null && now < ExpiresAt;
 }

@@ -3,7 +3,14 @@ import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core
 import { isPlatformBrowser } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 
-import { AuthStatus, RegisterRequest, SessionResponse, UserSummary } from './auth.models';
+import {
+  AuthStatus,
+  LoginStep,
+  MfaChallengeResponse,
+  RegisterRequest,
+  SessionResponse,
+  UserSummary,
+} from './auth.models';
 
 const CSRF = { 'X-CSRF': '1' } as const;
 const REFRESH_LOCK = 'mb-auth-refresh';
@@ -15,6 +22,7 @@ interface Session {
   token: string;
   expiresAt: number;
   user: UserSummary;
+  mfa: boolean;
 }
 
 /**
@@ -39,6 +47,8 @@ export class AuthService {
 
   readonly status = this.statusSignal.asReadonly();
   readonly user = computed(() => this.session()?.user ?? null);
+  /** La sesión actual superó la verificación en dos pasos. */
+  readonly mfaVerified = computed(() => this.session()?.mfa ?? false);
   readonly isAuthenticated = computed(() => this.statusSignal() === 'authenticated');
 
   constructor() {
@@ -73,9 +83,30 @@ export class AuthService {
     return this.refreshInFlight;
   }
 
-  async login(email: string, password: string): Promise<UserSummary> {
+  /**
+   * Primer paso del acceso. Sin verificación en dos pasos, entra directamente; con ella, devuelve el reto que
+   * hay que completar con {@link loginWithCode}.
+   */
+  async login(email: string, password: string): Promise<LoginStep> {
     const response = await firstValueFrom(
-      this.http.post<SessionResponse>('/api/v1/auth/login', { email, password }),
+      this.http.post<SessionResponse | MfaChallengeResponse>('/api/v1/auth/login', {
+        email,
+        password,
+      }),
+    );
+    if ('mfaRequired' in response && response.mfaRequired) {
+      return { kind: 'mfa', challenge: response.challenge, expiresAt: response.expiresAt };
+    }
+    const session = response as SessionResponse;
+    this.establish(session);
+    this.channel?.postMessage('login');
+    return { kind: 'session', user: session.user };
+  }
+
+  /** Segundo paso: código de la app de autenticación o código de recuperación. */
+  async loginWithCode(challenge: string, code: string): Promise<UserSummary> {
+    const response = await firstValueFrom(
+      this.http.post<SessionResponse>('/api/v1/auth/login/mfa', { challenge, code }),
     );
     this.establish(response);
     this.channel?.postMessage('login');
@@ -155,7 +186,12 @@ export class AuthService {
 
   private establish(response: SessionResponse): void {
     const expiresAt = Date.parse(response.accessTokenExpiresAt);
-    this.session.set({ token: response.accessToken, expiresAt, user: response.user });
+    this.session.set({
+      token: response.accessToken,
+      expiresAt,
+      user: response.user,
+      mfa: response.mfa === true,
+    });
     this.settle('authenticated');
     this.schedule(expiresAt);
   }

@@ -13,7 +13,8 @@ public interface IIdentityCleanup
 
 /// <summary>
 /// Limpieza diaria (CONTENT_PIPELINE §4): entradas de fuentes no usadas con más de 30 días, grupos
-/// cerrados vacíos, sesiones de lectura de más de 90 días y refresh tokens caducados.
+/// cerrados vacíos, sesiones de lectura de más de 90 días, uso diario de más de 13 meses y refresh tokens
+/// caducados.
 /// Nunca toca artículos, ediciones, el historial del lector ni la auditoría.
 /// </summary>
 public sealed class CleanupService(IAppDbContext db, IIdentityCleanup identity, TimeProvider clock, IOptions<PipelineOptions> options)
@@ -37,9 +38,15 @@ public sealed class CleanupService(IAppDbContext db, IIdentityCleanup identity, 
             .Where(s => s.StartedAt < sessionsBefore)
             .ExecuteDeleteAsync(cancellationToken);
 
+        // El día de uso es la fecha local del lector; un día de margen cubre cualquier zona horaria.
+        var usageBefore = DateOnly.FromDateTime(now.UtcDateTime).AddMonths(-settings.DailyUsageRetentionMonths).AddDays(-1);
+        var usage = await db.DailyUsage
+            .Where(u => u.UsageDate < usageBefore)
+            .ExecuteDeleteAsync(cancellationToken);
+
         var tokens = await identity.PurgeExpiredRefreshTokensAsync(now.AddDays(-settings.ExpiredTokenGraceDays), cancellationToken);
 
-        var total = items + clusters + sessions + tokens;
-        return StepResult.Done(total, total, new { sourceItems = items, storyClusters = clusters, readingSessions = sessions, refreshTokens = tokens });
+        var total = items + clusters + sessions + usage + tokens;
+        return StepResult.Done(total, total, new { sourceItems = items, storyClusters = clusters, readingSessions = sessions, dailyUsage = usage, refreshTokens = tokens });
     }
 }

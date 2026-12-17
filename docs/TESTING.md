@@ -108,6 +108,21 @@ Va **detrás del decorador de presupuesto y del registro de uso reales**, así q
   - `e2e/matrix.spec.ts`: matriz de accesibilidad y diseño adaptable.
   - `e2e/performance.spec.ts`: presupuesto de rendimiento.
 
+## 2 sexies. Lanzamiento (M10)
+
+- **Verificación en dos pasos** (`Auth/MfaTests`, PostgreSQL real, 7 pruebas):
+  - La mesa exige el segundo factor y un lector puede activarlo.
+  - El acceso en dos pasos con reto, la antirrepetición y los códigos de recuperación de un solo uso.
+  - Los fallos cuentan para el bloqueo y un cambio de sello anula los retos pendientes.
+  - Desactivar exige contraseña y código, y quita la mesa.
+  - Renovar los códigos anula los viejos; el restablecimiento por un Admin, nunca sobre sí mismo.
+  - El secreto y los códigos se guardan cifrados.
+  - El TOTP de las pruebas es propio (`MfaHelpers`, RFC 6238), no el de Identity. Los clientes de la mesa (`ClientWithRoleAsync`) activan el segundo factor por la API.
+- **Anonimización** (`Auth/AuditAnonymizationTests`, `DatabaseRoleTests`): al borrar cuentas se anonimizan sus filas y nada más. Ni el propietario con la variable de sesión activa puede cambiar otra columna o borrar, y el rol de ejecución solo lo consigue con la función.
+- **IA:** `AiComponentTests` comprueba el modelo global, la prioridad del de cada operación y que el *fallback* de servidor no se envía a Haiku.
+- **Limpieza:** `ClusteringAndCleanupTests` purga `daily_usage` de más de 13 meses y conserva el resto.
+- **Frontend:** `auth.service.spec.ts` (acceso en dos pasos; el Bearer va a `/auth/mfa`), `mfa.service.spec.ts` y `role.guard.spec.ts`. E2E: `account-pages` (código tras la contraseña, error y entrada; activación con clave, enlace `otpauth` y códigos) y `admin` (sin segundo factor, la mesa lleva al perfil). La E2E del stack (`pipeline-flow`) activa el segundo factor del Admin desde la interfaz con un TOTP de Node (`e2e-fullstack/totp.ts`), comprobado con los vectores del RFC 6238.
+
 ## 3. E2E (flujos del brief)
 
 Los 13 flujos y dónde se prueban (en *cursiva*, contra el stack real de Docker):

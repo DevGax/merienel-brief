@@ -4,18 +4,26 @@ namespace MerienelBrief.Infrastructure.Identity;
 
 public sealed record RegisterCommand(string Email, string Password, string? DisplayName, string TimeZone);
 
-public sealed record UserSummary(Guid Id, string Email, string? DisplayName, IReadOnlyList<string> Roles);
+/// <param name="MfaEnabled">La cuenta tiene activado el segundo factor.</param>
+public sealed record UserSummary(Guid Id, string Email, string? DisplayName, IReadOnlyList<string> Roles, bool MfaEnabled = false);
 
+/// <summary>Sesión emitida. <see cref="IssuedRefreshToken.Mfa"/> dice si superó el segundo factor.</summary>
 public sealed record SessionTokens(AccessToken Access, IssuedRefreshToken Refresh, UserSummary User);
+
+/// <summary>Reto firmado y de vida corta que sustituye a la sesión cuando la cuenta tiene segundo factor.</summary>
+public sealed record MfaChallenge(string Value, DateTimeOffset ExpiresAt);
 
 public enum LoginOutcome
 {
     Success,
     InvalidCredentials,
     EmailNotVerified,
+
+    /// <summary>Contraseña correcta; falta el segundo factor (<see cref="LoginResult.Challenge"/>).</summary>
+    MfaRequired,
 }
 
-public sealed record LoginResult(LoginOutcome Outcome, SessionTokens? Session = null);
+public sealed record LoginResult(LoginOutcome Outcome, SessionTokens? Session = null, MfaChallenge? Challenge = null);
 
 /// <summary>Resultado de una operación con errores de validación por campo (se devuelven como 400).</summary>
 public sealed record AccountResult(IReadOnlyDictionary<string, string[]> Errors)

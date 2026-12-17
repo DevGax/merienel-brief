@@ -47,8 +47,10 @@ internal static class AuthSetup
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(RequireReader, p => p.RequireRole(SystemRoles.Reader, SystemRoles.Editor, SystemRoles.Admin))
-            .AddPolicy(RequireEditor, p => p.RequireRole(SystemRoles.Editor, SystemRoles.Admin))
-            .AddPolicy(RequireAdmin, p => p.RequireRole(SystemRoles.Admin));
+            // Mesa de redacción y administración: además del rol, una sesión con segundo factor (M10, ADR-035).
+            .AddPolicy(RequireEditor, p => p.RequireRole(SystemRoles.Editor, SystemRoles.Admin).RequireClaim(AccessTokenIssuer.AmrClaim, AccessTokenIssuer.MfaMethod))
+            .AddPolicy(RequireAdmin, p => p.RequireRole(SystemRoles.Admin).RequireClaim(AccessTokenIssuer.AmrClaim, AccessTokenIssuer.MfaMethod));
+        services.AddSingleton<Microsoft.AspNetCore.Authorization.IAuthorizationMiddlewareResultHandler, MfaRequiredResultHandler>();
 
         var limits = configuration.GetSection("RateLimiting");
         var strictPermits = limits.GetValue("AuthStrictPermitsPerMinute", 10);

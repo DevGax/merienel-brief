@@ -31,7 +31,14 @@ FROM caddy:2.11-alpine AS web
 # Paquetes de Alpine al día (busybox, openssl) sobre la imagen base.
 RUN apk upgrade --no-cache
 COPY --from=caddy /out/caddy /usr/bin/caddy
-# Igual que la imagen oficial: puede abrir 80/443 sin más capacidades que NET_BIND_SERVICE.
-RUN setcap cap_net_bind_service=+ep /usr/bin/caddy && caddy version
+# Sin root (M10, hallazgo A3, ADR-037): usuario propio dueño de /data (certificados) y /config. Los puertos
+# 80/443 se abren con el sysctl ip_unprivileged_port_start del contenedor (docker-compose.yml), no con
+# capacidades: con no-new-privileges, las de fichero (setcap) no se aplicarían.
+RUN addgroup -S -g 10001 caddy \
+ && adduser -S -D -H -u 10001 -G caddy -s /sbin/nologin caddy \
+ && mkdir -p /data/caddy /config/caddy \
+ && chown -R caddy:caddy /data /config \
+ && caddy version
 COPY --from=build /app/dist/frontend/browser /srv
 COPY Caddyfile /etc/caddy/Caddyfile
+USER caddy

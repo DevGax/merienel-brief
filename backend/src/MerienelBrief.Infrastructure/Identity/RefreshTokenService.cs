@@ -10,7 +10,8 @@ namespace MerienelBrief.Infrastructure.Identity;
 
 public sealed record ClientInfo(string? Ip, string? UserAgent);
 
-public sealed record IssuedRefreshToken(string Value, DateTimeOffset ExpiresAt, Guid FamilyId);
+/// <param name="Mfa">La sesión superó el segundo factor.</param>
+public sealed record IssuedRefreshToken(string Value, DateTimeOffset ExpiresAt, Guid FamilyId, bool Mfa = false);
 
 public enum RefreshOutcome
 {
@@ -36,8 +37,8 @@ public sealed partial class RefreshTokenService(
     /// <summary>Ventana en la que un token recién rotado no se considera reutilizado (carrera entre pestañas).</summary>
     public static readonly TimeSpan ReuseGracePeriod = TimeSpan.FromSeconds(30);
 
-    public async Task<IssuedRefreshToken> IssueAsync(Guid userId, ClientInfo client, CancellationToken cancellationToken) =>
-        await CreateAsync(userId, Guid.CreateVersion7(), client, cancellationToken);
+    public async Task<IssuedRefreshToken> IssueAsync(Guid userId, ClientInfo client, CancellationToken cancellationToken, bool mfa = false) =>
+        await CreateAsync(userId, Guid.CreateVersion7(), client, mfa, cancellationToken);
 
     public async Task<RefreshResult> RotateAsync(string presented, ClientInfo client, CancellationToken cancellationToken)
     {
@@ -68,6 +69,7 @@ public sealed partial class RefreshTokenService(
         // La rotación hereda la caducidad de la sesión: dura RefreshTokenDays desde el login, no desde el último
         // uso, y obliga a volver a autenticarse aunque la sesión se use a diario (ASVS 3.3.2, docs/SECURITY_REVIEW.md).
         var next = NewToken(current.UserId, current.FamilyId, client, now, out var value, current.ExpiresAt);
+        next.MfaVerifiedAt = current.MfaVerifiedAt;
 
         // Reclamo atómico: solo una petición concurrente puede rotar este token.
         var claimed = await db.RefreshTokens
@@ -83,7 +85,7 @@ public sealed partial class RefreshTokenService(
         db.RefreshTokens.Add(next);
         await db.SaveChangesAsync(cancellationToken);
 
-        return new RefreshResult(RefreshOutcome.Rotated, current.UserId, new IssuedRefreshToken(value, next.ExpiresAt, next.FamilyId));
+        return new RefreshResult(RefreshOutcome.Rotated, current.UserId, new IssuedRefreshToken(value, next.ExpiresAt, next.FamilyId, next.MfaVerifiedAt is not null));
     }
 
     /// <summary>Revoca la sesión a la que pertenece el token presentado (cierre de sesión).</summary>
@@ -106,6 +108,21 @@ public sealed partial class RefreshTokenService(
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
     }
 
+    /// <summary>Marca la sesión (todos sus tokens vivos) como verificada con segundo factor.</summary>
+    public async Task MarkMfaVerifiedAsync(Guid familyId, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        await db.RefreshTokens
+            .Where(t => t.FamilyId == familyId && t.RevokedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.MfaVerifiedAt, now), cancellationToken);
+    }
+
+    /// <summary>Quita la verificación de segundo factor de todas las sesiones del usuario (al desactivarlo).</summary>
+    public async Task ClearMfaAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.RefreshTokens
+            .Where(t => t.UserId == userId && t.MfaVerifiedAt != null)
+            .ExecuteUpdateAsync(s => s.SetProperty(t => t.MfaVerifiedAt, (DateTimeOffset?)null), cancellationToken);
+
     public async Task<Guid?> FindFamilyAsync(string presented, CancellationToken cancellationToken)
     {
         var hash = Hash(presented);
@@ -120,12 +137,14 @@ public sealed partial class RefreshTokenService(
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
     }
 
-    private async Task<IssuedRefreshToken> CreateAsync(Guid userId, Guid familyId, ClientInfo client, CancellationToken cancellationToken)
+    private async Task<IssuedRefreshToken> CreateAsync(Guid userId, Guid familyId, ClientInfo client, bool mfa, CancellationToken cancellationToken)
     {
-        var token = NewToken(userId, familyId, client, clock.GetUtcNow(), out var value);
+        var now = clock.GetUtcNow();
+        var token = NewToken(userId, familyId, client, now, out var value);
+        token.MfaVerifiedAt = mfa ? now : null;
         db.RefreshTokens.Add(token);
         await db.SaveChangesAsync(cancellationToken);
-        return new IssuedRefreshToken(value, token.ExpiresAt, familyId);
+        return new IssuedRefreshToken(value, token.ExpiresAt, familyId, mfa);
     }
 
     private RefreshToken NewToken(Guid userId, Guid familyId, ClientInfo client, DateTimeOffset now, out string value, DateTimeOffset? sessionExpiresAt = null)

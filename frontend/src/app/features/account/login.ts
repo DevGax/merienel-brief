@@ -13,57 +13,89 @@ import { fieldError } from '../../shared/forms/field-error';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <p class="kicker">Cuenta</p>
-    <h1>Entra en tu cuenta</h1>
-    <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-      <div class="field">
-        <label for="l-email">Correo electrónico</label>
-        <input
-          id="l-email"
-          type="email"
-          formControlName="email"
-          autocomplete="email"
-          [attr.aria-invalid]="!!error('email')"
-          [attr.aria-describedby]="error('email') ? 'l-email-e' : null"
-        />
-        @if (error('email'); as message) {
-          <p class="error" id="l-email-e">{{ message }}</p>
-        }
-      </div>
-      <div class="field">
-        <label for="l-password">Contraseña</label>
-        <input
-          id="l-password"
-          [type]="showPassword() ? 'text' : 'password'"
-          formControlName="password"
-          autocomplete="current-password"
-          [attr.aria-invalid]="!!error('password')"
-          [attr.aria-describedby]="error('password') ? 'l-password-e' : null"
-        />
-        @if (error('password'); as message) {
-          <p class="error" id="l-password-e">{{ message }}</p>
-        }
-        <label class="choice"
-          ><input type="checkbox" (change)="showPassword.set(!showPassword())" /> Mostrar
-          contraseña</label
-        >
-      </div>
-      <div class="form-status is-error" role="alert">
-        @if (failure()) {
-          {{ failure() }}
-          @if (notVerified()) {
-            <button type="button" class="link-button" (click)="resend()" [disabled]="busy()">
-              Reenviar el correo de confirmación
-            </button>
+    @if (challenge(); as pending) {
+      <h1>Verificación en dos pasos</h1>
+      <p class="deck">Escribe el código de 6 dígitos que muestra tu app de autenticación.</p>
+      <form class="form" [formGroup]="codeForm" (ngSubmit)="submitCode()" novalidate>
+        <div class="field">
+          <label for="l-code">Código</label>
+          <input
+            id="l-code"
+            type="text"
+            name="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="32"
+            formControlName="code"
+            aria-describedby="l-code-h"
+            [attr.aria-invalid]="!!codeFailure()"
+          />
+          <p class="hint" id="l-code-h">
+            ¿No tienes el móvil? Escribe uno de tus códigos de recuperación (por ejemplo,
+            ABCDE-12345). Cada uno sirve una sola vez.
+          </p>
+        </div>
+        <p class="form-status is-error" role="alert">{{ codeFailure() }}</p>
+        <div class="actions">
+          <button class="button" type="submit" [disabled]="busy()">Verificar</button>
+          <button type="button" class="link-button" (click)="restart()" [disabled]="busy()">
+            Volver a escribir la contraseña
+          </button>
+        </div>
+      </form>
+    } @else {
+      <h1>Entra en tu cuenta</h1>
+      <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="field">
+          <label for="l-email">Correo electrónico</label>
+          <input
+            id="l-email"
+            type="email"
+            formControlName="email"
+            autocomplete="email"
+            [attr.aria-invalid]="!!error('email')"
+            [attr.aria-describedby]="error('email') ? 'l-email-e' : null"
+          />
+          @if (error('email'); as message) {
+            <p class="error" id="l-email-e">{{ message }}</p>
           }
-        }
-      </div>
-      <p class="form-status" role="status">{{ notice() }}</p>
-      <div class="actions">
-        <button class="button" type="submit" [disabled]="busy()">Entrar</button>
-        <a routerLink="/recuperar-contrasena">He olvidado mi contraseña</a>
-      </div>
-    </form>
-    <p class="aside">¿Aún no tienes cuenta? <a routerLink="/registro">Créala en un minuto</a>.</p>
+        </div>
+        <div class="field">
+          <label for="l-password">Contraseña</label>
+          <input
+            id="l-password"
+            [type]="showPassword() ? 'text' : 'password'"
+            formControlName="password"
+            autocomplete="current-password"
+            [attr.aria-invalid]="!!error('password')"
+            [attr.aria-describedby]="error('password') ? 'l-password-e' : null"
+          />
+          @if (error('password'); as message) {
+            <p class="error" id="l-password-e">{{ message }}</p>
+          }
+          <label class="choice"
+            ><input type="checkbox" (change)="showPassword.set(!showPassword())" /> Mostrar
+            contraseña</label
+          >
+        </div>
+        <div class="form-status is-error" role="alert">
+          @if (failure()) {
+            {{ failure() }}
+            @if (notVerified()) {
+              <button type="button" class="link-button" (click)="resend()" [disabled]="busy()">
+                Reenviar el correo de confirmación
+              </button>
+            }
+          }
+        </div>
+        <p class="form-status" role="status">{{ notice() }}</p>
+        <div class="actions">
+          <button class="button" type="submit" [disabled]="busy()">Entrar</button>
+          <a routerLink="/recuperar-contrasena">He olvidado mi contraseña</a>
+        </div>
+      </form>
+      <p class="aside">¿Aún no tienes cuenta? <a routerLink="/registro">Créala en un minuto</a>.</p>
+    }
   `,
   styleUrl: './account-page.css',
 })
@@ -84,6 +116,10 @@ export class Login {
   protected readonly notice = signal('');
   protected readonly notVerified = signal(false);
   protected readonly showPassword = signal(false);
+  /** Reto del segundo paso, si la cuenta tiene verificación en dos pasos. */
+  protected readonly challenge = signal<string | null>(null);
+  protected readonly codeForm = inject(NonNullableFormBuilder).group({ code: [''] });
+  protected readonly codeFailure = signal('');
 
   protected error(name: keyof typeof this.form.controls): string | null {
     const control = this.form.controls[name];
@@ -99,7 +135,12 @@ export class Login {
     this.busy.set(true);
     const { email, password } = this.form.getRawValue();
     try {
-      await this.auth.login(email, password);
+      const step = await this.auth.login(email, password);
+      if (step.kind === 'mfa') {
+        this.challenge.set(step.challenge);
+        this.form.controls.password.reset();
+        return;
+      }
       await this.router.navigateByUrl(safeReturnUrl(this.volver()));
     } catch (error) {
       const problem = problemOf(error);
@@ -108,6 +149,33 @@ export class Login {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  protected async submitCode(): Promise<void> {
+    const challenge = this.challenge();
+    const code = this.codeForm.controls.code.value.trim();
+    this.codeFailure.set('');
+    if (!challenge) return;
+    if (!code) {
+      this.codeFailure.set('Escribe el código.');
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await this.auth.loginWithCode(challenge, code);
+      await this.router.navigateByUrl(safeReturnUrl(this.volver()));
+    } catch (error) {
+      this.codeForm.reset();
+      this.codeFailure.set(problemMessage(problemOf(error), 'El código no es válido.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected restart(): void {
+    this.challenge.set(null);
+    this.codeForm.reset();
+    this.codeFailure.set('');
   }
 
   protected async resend(): Promise<void> {

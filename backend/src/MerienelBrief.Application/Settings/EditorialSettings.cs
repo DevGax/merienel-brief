@@ -157,6 +157,7 @@ public sealed class EditorialSettingsStore(
         {
             Provider = o.Provider,
             Anthropic = o.Anthropic,
+            Model = o.Model,
             Operations = o.Operations,
             Pricing = o.Pricing,
             Budget = new AiBudgetOptions

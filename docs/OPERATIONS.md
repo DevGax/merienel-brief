@@ -70,12 +70,19 @@ mb run --rm migrator --grant-role tu@correo.es Admin
 
 La concesión queda en `audit_logs` con actor `Cli`. Los demás roles se dan desde *Administración → Usuarios*.
 
+**Verificación en dos pasos (M10).** La mesa la exige a `Editor` y `Admin`. La primera vez que entres en `/admin`, la web te lleva a *Tu cuenta → Verificación en dos pasos*:
+
+1. Pulsa «Configurar» y añade la clave a una app de autenticación (la de tu gestor de contraseñas, por ejemplo). En el móvil, el enlace la abre directamente.
+2. Escribe el código de 6 dígitos y guarda los 10 códigos de recuperación fuera del servidor. Cada uno sirve una vez.
+
+Si alguien pierde el móvil y los códigos, otro Admin la restablece en *Administración → Usuarios → Restablecer dos pasos*: se cierran sus sesiones y la vuelve a configurar al entrar. Si es el único Admin, entra con un código de recuperación; si tampoco los tiene, concede `Admin` a otra cuenta con `--grant-role` y restablécela desde ella.
+
 **Fuentes.** En *Administración → Fuentes*: registra la licencia de cada fuente y habilítala (ver `CONTENT_PIPELINE.md`). Sin fuentes habilitadas no se genera nada, y el Worker publica la edición de respaldo.
 
 ## 4. Activar la IA
 
 1. Crea una clave en la consola de Anthropic (es una cuenta distinta de una suscripción de claude.ai) y fija los límites de gasto en la consola.
-2. En `deploy/.env`: `AI_PROVIDER=Anthropic`, `ANTHROPIC_API_KEY=…` y los límites de `AI_*`.
+2. En `deploy/.env`: `AI_PROVIDER=Anthropic`, `ANTHROPIC_API_KEY=…`, el modelo (`AI_MODEL`) y los límites de `AI_*`. Para una primera versión barata (M10, ADR-036): `AI_MODEL=claude-haiku-5-5`, `AI_BUDGET_DAILY_USD=0.25` y `AI_BUDGET_MONTHLY_USD=3`. Estimaciones de coste en `AI_INTEGRATION.md` §3.
 3. Ejecuta `mb up -d worker`. Solo el Worker recibe la clave.
 4. Comprueba el gasto en *Administración → Ejecuciones* y en `ai_usage_records`.
 
@@ -140,6 +147,14 @@ mb up -d --build --wait                            # el migrador aplica las migr
 
 Lee antes el `CHANGELOG.md`: las notas de actualización indican variables nuevas. Ejecuta `bash deploy/scripts/init-env.sh`, que solo rellena las vacías.
 
+**Al pasar a M10 (Caddy sin root, ADR-037).** Caddy corre ahora con el usuario 10001. Los volúmenes `caddy_data` y `caddy_config` creados con una versión anterior son de root: antes de `mb up`, cámbiales el dueño una vez (sustituye `merienel` por tu `COMPOSE_PROJECT_NAME`):
+
+```bash
+docker run --rm --user 0 --entrypoint chown -v merienel_caddy_data:/data -v merienel_caddy_config:/config merienel/web:local -R 10001:10001 /data /config
+```
+
+Los volúmenes nuevos ya nacen con el dueño correcto.
+
 **Volver atrás:**
 
 - Si la versión nueva **no** tenía migraciones: `git checkout <etiqueta anterior> && mb up -d --build --wait`.
@@ -184,8 +199,8 @@ Si se sospecha que alguien ha robado sesiones, rota `JWT_SIGNING_KEY` y bloquea 
 | Sesiones de lectura | 90 días (`Pipeline:ReadingSessionRetentionDays`) | `CleanupJob` (03:30) |
 | Entradas de fuentes no usadas | 30 días (`Pipeline:SourceItemRetentionDays`) | `CleanupJob` |
 | Refresh tokens | 30 días desde el login (absoluto); se purgan 7 días después de caducar | `CleanupJob` |
-| Uso diario agregado (`daily_usage`) | Objetivo 13 meses (`SECURITY.md` §5). **Aún no hay purga automática** | Pendiente |
-| Auditoría | Indefinida (append-only) | `audit_logs` |
+| Uso diario agregado (`daily_usage`) | 13 meses (`Pipeline:DailyUsageRetentionMonths`) | `CleanupJob` (M10) |
+| Auditoría | Indefinida (append-only). Al borrar una cuenta se anonimizan sus filas (ADR-034) | `audit_logs` |
 | Logs de contenedor | 50 MB por contenedor | Docker `json-file` |
 | Copias locales | `BACKUP_RETENTION_DAYS` (14) | `deploy/backups` |
 | Copias externas | Las decide el propietario (recomendado: 30 diarias y 12 mensuales) | Fuera del servidor |

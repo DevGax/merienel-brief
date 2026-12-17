@@ -51,6 +51,7 @@ public sealed class AuthController(AccountService accounts) : ControllerBase
     [EnableRateLimiting(AuthSetup.AuthStrictLimit)]
     [HttpPost("login")]
     [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<MfaChallengeResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken cancellationToken)
@@ -59,11 +60,30 @@ public sealed class AuthController(AccountService accounts) : ControllerBase
         return result.Outcome switch
         {
             LoginOutcome.Success => Session(result.Session!),
+            LoginOutcome.MfaRequired => Ok(new MfaChallengeResponse(true, result.Challenge!.Value, result.Challenge.ExpiresAt)),
             LoginOutcome.EmailNotVerified => Problems.Result(
                 StatusCodes.Status403Forbidden, "email-not-verified", "Confirma tu correo", "Antes de entrar, confirma tu correo con el enlace que te enviamos."),
             _ => Problems.Result(
                 StatusCodes.Status401Unauthorized, "invalid-credentials", "No hemos podido iniciar sesión", "El correo o la contraseña no son correctos, o la cuenta está bloqueada temporalmente."),
         };
+    }
+
+    /// <summary>
+    /// Segundo paso del acceso con verificación en dos pasos: el reto de <c>/auth/login</c> y un código de la app o
+    /// de recuperación. Los fallos cuentan para el bloqueo por intentos, como la contraseña.
+    /// </summary>
+    [AllowAnonymous]
+    [EnableRateLimiting(AuthSetup.AuthStrictLimit)]
+    [HttpPost("login/mfa")]
+    [ProducesResponseType<SessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> LoginMfa(MfaLoginRequest request, CancellationToken cancellationToken)
+    {
+        var result = await accounts.CompleteMfaLoginAsync(request.Challenge, request.Code, Client(), cancellationToken);
+        return result.Outcome == LoginOutcome.Success
+            ? Session(result.Session!)
+            : Problems.Result(
+                StatusCodes.Status401Unauthorized, "invalid-mfa-code", "El código no es válido", "Revisa el código de tu app (cambia cada 30 segundos) o usa un código de recuperación. Si el acceso ha caducado, vuelve a escribir la contraseña.");
     }
 
     /// <summary>Rota el refresh token de la cookie. Sin cookie responde 204 (no hay sesión que recuperar).</summary>
@@ -156,7 +176,7 @@ public sealed class AuthController(AccountService accounts) : ControllerBase
     private OkObjectResult Session(SessionTokens session)
     {
         RefreshCookie.Write(Response, session.Refresh);
-        return Ok(new SessionResponse(session.Access.Token, session.Access.ExpiresAt, session.User));
+        return Ok(new SessionResponse(session.Access.Token, session.Access.ExpiresAt, session.User, session.Refresh.Mfa));
     }
 
     private static ObjectResult Invalid(AccountResult result) =>

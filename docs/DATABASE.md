@@ -48,7 +48,7 @@ Roles iniciales: `Reader`, `Editor` (revisión editorial), `Admin` (todo, incl. 
 
 | Tabla | Claves / restricciones | Índices |
 |---|---|---|
-| `identity.refresh_tokens` | `id` PK; `user_id` FK→users ON DELETE CASCADE; `token_hash` (SHA-256, hex), `family_id`, `created_at`, `expires_at`, `revoked_at`, `replaced_by_id`, `created_ip`, `user_agent` | UNIQUE(`token_hash`); (`user_id`, `revoked_at`); (`family_id`) |
+| `identity.refresh_tokens` | `id` PK; `user_id` FK→users ON DELETE CASCADE; `token_hash` (SHA-256, hex), `family_id`, `created_at`, `expires_at`, `revoked_at`, `replaced_by_id`, `created_ip`, `user_agent`, `mfa_verified_at` (la sesión superó la verificación en dos pasos; se hereda al rotar, M10) | UNIQUE(`token_hash`); (`user_id`, `revoked_at`); (`family_id`) |
 | `app.data_protection_keys` | `id` PK, `friendly_name`, `xml` | Claves de Data Protection (firman los enlaces de correo; ADR-022) |
 
 ### Preferencias
@@ -104,7 +104,7 @@ Un item pertenece como mucho a un cluster, así que la relación es la columna `
 
 | Tabla | Columnas clave | Restricciones / índices |
 |---|---|---|
-| `daily_usage` | (`user_id`, `usage_date`) PK, `consumed_seconds` CHECK 0..600, `last_credited_at`, `active_session_id`, `exhausted_at` | Sin `xmin`: se bloquea con `FOR UPDATE` (ADR-023) |
+| `daily_usage` | (`user_id`, `usage_date`) PK, `consumed_seconds` CHECK 0..600, `last_credited_at`, `active_session_id`, `exhausted_at` | Sin `xmin`: se bloquea con `FOR UPDATE` (ADR-023). Purga a 13 meses (`Pipeline:DailyUsageRetentionMonths`, `CleanupJob`, M10) |
 | `reading_sessions` | `id`, `user_id`, `article_id`, `edition_id`, `kind` (`DailyEdition/Archive`), `client_instance_id`, `usage_date`, `started_at`, `last_heartbeat_at`, `last_sequence`, `credited_seconds` | índice (`user_id`, `started_at` DESC); purga a 90 días (`CleanupJob`, M5) |
 | `reading_history` | (`user_id`, `article_id`) PK, `first_read_at`, `last_read_at`, `total_seconds`, `completed` | índice (`user_id`, `last_read_at` DESC) |
 | `saved_articles` | (`user_id`, `article_id`) PK, `saved_at` | |
@@ -117,7 +117,7 @@ Un item pertenece como mucho a un cluster, así que la relación es la columna `
 | `content_generation_runs` | `id`, `kind` (`Ingest/Cluster/Cleanup/Triage/Generate/Evaluate/PrepareEdition/PublishEdition`, CHECK), `trigger` (`Schedule/Manual/Retry`), `triggered_by`, `idempotency_key`, `status` (`Running/Succeeded/PartiallySucceeded/Failed/Skipped`), `started_at`, `finished_at`, `items_in`, `items_out`, `error_summary` (≤ 2000 car.), `details jsonb` — UNIQUE(`kind`, `idempotency_key`). Es el registro de ejecución y a la vez el cerrojo de idempotencia: un job solo trabaja si su `INSERT … ON CONFLICT DO NOTHING` inserta la fila (ADR-025). Claves: `schedule:{trigger}:{disparo UTC}` y `manual:{Idempotency-Key}`. Una fila `Running` de más de 120 min se marca `Failed` («Abandonada») antes de cada arranque |
 | `ai_usage_records` | `id`, `run_id` FK (SetNull), `article_id` FK (SetNull), `provider`, `model`, `operation` (`Triage/ExtractFacts/Draft/VerifyClaims/Evaluate`), `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `estimated_cost_usd numeric(12,6)`, `latency_ms`, `status` (`Succeeded/Refused/InvalidOutput/Truncated/RateLimited/Transient/BudgetExceeded/Fatal`), `error_code`, `stop_reason`, `prompt_version`, `created_at` — índices (`created_at`) para el presupuesto diario/mensual, (`run_id`) para el tope por ejecución y (`article_id`). Una fila por llamada, también las fallidas y las que el presupuesto no dejó hacer (coste 0). Lo escribe el `IAiUsageLedger` en su propio contexto, para que el registro no dependa de que el pipeline guarde |
 | `editorial_settings` | `key` PK, `value jsonb`, `version` (concurrencia optimista), `updated_at`, `updated_by` — una fila `editorial` con composición, calidad, presupuesto y generación; sin fila rigen los valores por defecto. Cada cambio genera `audit_logs` (M7) |
-| `audit_logs` | `id` (bigint identity), `occurred_at`, `actor_id` (nullable tras anonimizar), `actor_role`, `action`, `entity_type`, `entity_id`, `before jsonb`, `after jsonb`, `ip`, `correlation_id` — **append-only**: el trigger `audit_logs_append_only` rechaza `UPDATE`, `DELETE` y `TRUNCATE` con `insufficient_privilege` (ADR-025). Actor `System` para acciones de los jobs y `Cli` para comandos de consola |
+| `audit_logs` | `id` (bigint identity), `occurred_at`, `actor_id` (nullable tras anonimizar), `actor_role`, `action`, `entity_type`, `entity_id`, `before jsonb`, `after jsonb`, `ip`, `correlation_id` — **append-only**: el trigger `audit_logs_append_only` rechaza `UPDATE`, `DELETE` y `TRUNCATE` con `insufficient_privilege` (ADR-025). La única excepción es la anonimización al borrar una cuenta (M10, ADR-034): `app.anonymize_audit_subject(uuid)` activa la variable de sesión `merienel.audit_anonymize` y el trigger de fila `audit_logs_anonymize_only` solo deja poner a NULL `actor_id`, `ip`, `before` y `after` y cambiar `entity_id` por `anonimizado`. Actor `System` para acciones de los jobs y `Cli` para comandos de consola |
 
 ## Cambios respecto a la lista del brief
 
@@ -135,5 +135,7 @@ Un item pertenece como mucho a un cluster, así que la relación es la columna `
   - El migrador conecta con el propietario (`POSTGRES_USER`) y, tras migrar, crea o actualiza el rol de ejecución `merienel_app` (`POSTGRES_APP_USER` y `POSTGRES_APP_PASSWORD`).
   - API y Worker usan ese rol: DML en `app`, `identity` y `quartz`, sin DDL. En `audit_logs` solo `SELECT` e `INSERT`; el historial de migraciones es de solo lectura.
   - `DatabaseRoleTests` lo comprueba.
+- `AuditAnonymization` (M10, ADR-034): sustituye `app.audit_logs_append_only()` y crea `app.audit_logs_anonymize_only()` y `app.anonymize_audit_subject(uuid)` (`SECURITY DEFINER`, `search_path` fijo, sin `EXECUTE` para `PUBLIC`). El migrador concede `EXECUTE` al rol de ejecución; activar la variable a mano no basta, porque el trigger de fila sigue limitando qué columnas cambian.
+- `SessionMfa` (M10, ADR-035): columna `identity.refresh_tokens.mfa_verified_at`. El secreto TOTP y los códigos de recuperación van en `identity.user_tokens`, cifrados con Data Protection (prefijo `dp1:`).
 - **Copias (M9):** `pg_dump` diario en formato custom con `--no-owner --no-acl`, verificado con una restauración en una base temporal; restauración con `deploy/scripts/restore.sh` (`OPERATIONS.md` §5).
 - Datos semilla: roles, 12 categorías y las fuentes iniciales de `SourceSeed` (migraciones `IngestionAndScheduling` y `WikidataEphemerides`; ver `CONTENT_PIPELINE.md` §2.2). Extensiones `pg_trgm` y `unaccent` (esta, de confianza: la crea el propietario de la base sin superusuario). Solo desarrollo y E2E: `--seed-dev-edition` y `--seed-dev-pipeline` (rechazados en Production; ADR-030). Sin contenido inventado en producción; los artículos de ejemplo de la landing se marcan `is_sample`.

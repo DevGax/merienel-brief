@@ -116,7 +116,7 @@ internal sealed partial class AnthropicAIProvider : IAIProvider
                 : new BetaOutputConfig { Effort = ParseEffort(settings.Effort), Format = format },
         };
 
-        if (options.Anthropic.UseRefusalFallbacks)
+        if (options.Anthropic.UseRefusalFallbacks && AiModels.SupportsRefusalFallbacks(settings.Model))
         {
             parameters = parameters with { Betas = [FallbackBeta], Fallbacks = new Default() };
         }
