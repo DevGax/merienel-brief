@@ -29,6 +29,10 @@ public sealed class PipelineOptions
     [Range(1, 3650)]
     public int ReadingSessionRetentionDays { get; set; } = 90;
 
+    /// <summary>Meses que se conserva el uso diario agregado (<c>daily_usage</c>), SECURITY.md §5.</summary>
+    [Range(1, 120)]
+    public int DailyUsageRetentionMonths { get; set; } = 13;
+
     /// <summary>Margen tras la caducidad antes de borrar un refresh token (sirve para detectar reutilización).</summary>
     [Range(0, 365)]
     public int ExpiredTokenGraceDays { get; set; } = 7;

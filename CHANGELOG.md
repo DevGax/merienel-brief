@@ -4,7 +4,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### Notas de actualización (M10)
+- Variable nueva `AI_MODEL` (por defecto `claude-opus-5-5`). `init-env.sh` no la necesita: tiene valor por defecto.
+- Caddy corre ahora sin root: cambia una vez el dueño de los volúmenes `caddy_data` y `caddy_config` existentes (`OPERATIONS.md` §6).
+- Migraciones nuevas: `AuditAnonymization` y `SessionMfa`. Las aplica el migrador.
+- Editores y Admins tendrán que activar la verificación en dos pasos la próxima vez que entren en la mesa.
+
 ### Añadido
+- 2026-12-17 — **M10 Preparación del lanzamiento:**
+  - Verificación en dos pasos (TOTP y códigos de recuperación), obligatoria para Editor y Admin: segundo paso en el acceso, gestión en el perfil, restablecimiento por un Admin y secretos cifrados (ADR-035).
+  - Anonimización de la auditoría al borrar una cuenta, sin romper el append-only (ADR-034).
+  - `AI_MODEL`: modelo de IA para todas las operaciones, con precios de Claude Haiku 5.5 para una primera versión de coste mínimo (ADR-036).
+  - Purga diaria de `daily_usage` con más de 13 meses.
+  - Caddy corre con un usuario sin privilegios y sin ninguna capacidad (ADR-037).
+  - Las rutas de la mesa exigen una sesión con segundo factor (403 `mfa-required` si falta).
+  - Seguridad: cerrados los hallazgos A1, A2 y A3 de `SECURITY_REVIEW.md`; A4 queda como riesgo aceptado.
+- 2026-12-17 — `docs/MANUAL.md`: cómo ejecutar la aplicación (demo completa con IA guionizada, demo de lectura, desarrollo), las pruebas automáticas y 30 pruebas manuales con su resultado esperado.
 - 2026-12-17 — **M9 Producción:**
   - Overlay `deploy/docker-compose.prod.yml`: Production, Caddy con TLS automático (`SITE_ADDRESS`, `ACME_EMAIL`), puertos 80/443/443-udp y límites de memoria.
   - Servicio `backup`: `pg_dump` diario con SHA-256, retención y prueba de restauración de cada copia. Además, `restore.sh` y la prueba de recuperación completa `test-backup-restore.sh`, que corre en CI.

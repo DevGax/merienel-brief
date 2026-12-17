@@ -8,10 +8,11 @@ import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
 import { safeReturnUrl } from './return-url';
 
-const session = (token: string) => ({
+const session = (token: string, mfa = false) => ({
   accessToken: token,
   accessTokenExpiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
-  user: { id: 'u1', email: 'a@example.com', displayName: null, roles: ['Reader'] },
+  user: { id: 'u1', email: 'a@example.com', displayName: null, roles: ['Reader'], mfaEnabled: mfa },
+  mfa,
 });
 
 describe('AuthService', () => {
@@ -52,6 +53,26 @@ describe('AuthService', () => {
     await login;
 
     expect(await auth.whenReady()).toBe('authenticated');
+  });
+
+  it('con verificación en dos pasos, la contraseña da un reto y la sesión llega con el código', async () => {
+    const login = auth.login('a@example.com', 'una frase larga');
+    http
+      .expectOne('/api/v1/auth/login')
+      .flush({ mfaRequired: true, challenge: 'reto', expiresAt: '2026-12-17T10:05:00Z' });
+    const step = await login;
+
+    expect(step).toEqual({ kind: 'mfa', challenge: 'reto', expiresAt: '2026-12-17T10:05:00Z' });
+    expect(auth.isAuthenticated()).toBe(false);
+
+    const second = auth.loginWithCode('reto', '123456');
+    const request = http.expectOne('/api/v1/auth/login/mfa');
+    expect(request.request.body).toEqual({ challenge: 'reto', code: '123456' });
+    request.flush(session('t', true));
+    await second;
+
+    expect(auth.isAuthenticated()).toBe(true);
+    expect(auth.mfaVerified()).toBe(true);
   });
 
   it('comparte un único refresh entre llamadas simultáneas', async () => {
@@ -97,6 +118,19 @@ describe('AuthService', () => {
     const logout = http.expectOne('/api/v1/auth/logout');
     expect(logout.request.headers.has('Authorization')).toBe(false);
     logout.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('sí añade el Bearer a la gestión de la verificación en dos pasos', async () => {
+    const refreshing = auth.refresh();
+    await Promise.resolve();
+    http.expectOne('/api/v1/auth/refresh').flush(session('t'));
+    await refreshing;
+
+    const status = firstValueFrom(TestBed.inject(HttpClient).get('/api/v1/auth/mfa'));
+    const request = http.expectOne('/api/v1/auth/mfa');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer t');
+    request.flush({ enabled: false, required: false, recoveryCodesLeft: 0 });
+    await status;
   });
 });
 

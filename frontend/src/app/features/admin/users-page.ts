@@ -8,7 +8,10 @@ import { AdminUser, Role, dateTime } from './admin.models';
 const ROLES: Role[] = ['Reader', 'Editor', 'Admin'];
 const ROLE_LABELS: Record<Role, string> = { Reader: 'Lector', Editor: 'Editor', Admin: 'Admin' };
 
-/** Usuarios: búsqueda por correo, rol y bloqueo (con motivo). Nadie se modifica a sí mismo. */
+/**
+ * Usuarios: búsqueda por correo, rol, bloqueo (con motivo) y restablecimiento de la verificación en dos pasos.
+ * Nadie se modifica a sí mismo.
+ */
 @Component({
   selector: 'mb-admin-users',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,6 +77,11 @@ const ROLE_LABELS: Record<Role, string> = { Reader: 'Lector', Editor: 'Editor', 
                   } @else {
                     <span class="pill is-good">Activo</span>
                   }
+                  @if (u.mfaEnabled) {
+                    <span class="meta">· Dos pasos</span>
+                  } @else if (u.role !== 'Reader') {
+                    <span class="meta">· Sin dos pasos: no puede usar la mesa</span>
+                  }
                 </td>
                 <td>{{ when(u.createdAt) }}</td>
                 <td>{{ when(u.lastLoginAt) }}</td>
@@ -96,6 +104,16 @@ const ROLE_LABELS: Record<Role, string> = { Reader: 'Lector', Editor: 'Editor', 
                         (click)="block(u)"
                       >
                         Bloquear
+                      </button>
+                    }
+                    @if (u.mfaEnabled) {
+                      <button
+                        type="button"
+                        class="link-button"
+                        [disabled]="busy()"
+                        (click)="resetMfa(u)"
+                      >
+                        Restablecer dos pasos
                       </button>
                     }
                   }
@@ -169,6 +187,17 @@ export class UsersPage {
     return this.act(
       () => this.api.block(u.id, reason),
       `${u.email} bloqueado. Sus sesiones se han cerrado.`,
+    );
+  }
+
+  protected resetMfa(u: AdminUser): Promise<void> {
+    const sure = globalThis.confirm?.(
+      `¿Quitar la verificación en dos pasos de ${u.email}? Se cerrarán sus sesiones y tendrá que configurarla de nuevo.`,
+    );
+    if (!sure) return Promise.resolve();
+    return this.act(
+      () => this.api.resetMfa(u.id),
+      `Verificación en dos pasos de ${u.email} restablecida. Sus sesiones se han cerrado.`,
     );
   }
 

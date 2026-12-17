@@ -63,6 +63,10 @@ public static class DatabaseRoles
             END LOOP;
             -- Auditoría: solo leer y añadir (el trigger append-only queda como segunda barrera).
             EXECUTE format('REVOKE UPDATE, DELETE ON app.audit_logs FROM %I', r);
+            -- Anonimizar la auditoría al borrar una cuenta solo es posible con esta función (ADR-034).
+            IF to_regprocedure('app.anonymize_audit_subject(uuid)') IS NOT NULL THEN
+                EXECUTE format('GRANT EXECUTE ON FUNCTION app.anonymize_audit_subject(uuid) TO %I', r);
+            END IF;
             -- Historial de migraciones: solo el migrador lo escribe.
             EXECUTE format('REVOKE INSERT, UPDATE, DELETE ON app.__ef_migrations_history FROM %I', r);
         END

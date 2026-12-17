@@ -101,8 +101,9 @@ public sealed class EditionLifecycleTests(PipelineApiFactory factory) : IAsyncLi
 
         await factory.WithDbAsync(async db =>
         {
+            // La mesa empieza activando su segundo factor (ADR-035); después, el trabajo editorial.
             var actions = await db.AuditLogs.Where(a => a.ActorId == editorId).OrderBy(a => a.Id).Select(a => a.Action).ToListAsync();
-            Assert.Equal([.. Enumerable.Repeat("article.approve", 4), "edition.prepare", "edition.publish"], actions);
+            Assert.Equal(["account.mfa-enabled", .. Enumerable.Repeat("article.approve", 4), "edition.prepare", "edition.publish"], actions);
         });
     }
 

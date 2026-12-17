@@ -57,6 +57,24 @@ public sealed class DatabaseRoleTests(PostgresApiFactory factory)
             "INSERT INTO app.audit_logs (occurred_at, actor_role, action, entity_type, entity_id) VALUES (now(), 'System', 'role.test', 'test', 'runtime-role')"));
     }
 
+    [Fact]
+    public async Task The_runtime_role_anonymizes_audit_only_through_the_dedicated_function()
+    {
+        var (role, password) = (NewRole(), NewPassword());
+        await EnsureAsync(role, password);
+        await using var connection = await OpenAsAsync(role, password);
+
+        await using (var call = new NpgsqlCommand("SELECT app.anonymize_audit_subject(gen_random_uuid())", connection))
+        {
+            Assert.Equal(0, (int)(await call.ExecuteScalarAsync(Ct))!);
+        }
+
+        // El interruptor que usa la función no le sirve de nada fuera de ella: sigue sin permiso de UPDATE.
+        var error = await Assert.ThrowsAsync<PostgresException>(() => ExecuteAsync(connection,
+            "SELECT set_config('merienel.audit_anonymize', 'on', false); UPDATE app.audit_logs SET ip = NULL"));
+        Assert.Equal(InsufficientPrivilege, error.SqlState);
+    }
+
     [Theory]
     [InlineData("CREATE TABLE app.intrusa (id int)")]
     [InlineData("DROP TABLE app.categories")]

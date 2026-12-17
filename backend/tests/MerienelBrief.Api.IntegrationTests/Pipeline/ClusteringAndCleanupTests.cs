@@ -1,6 +1,7 @@
 using MerienelBrief.Api.IntegrationTests.Infrastructure;
 using MerienelBrief.Application.Pipeline;
 using MerienelBrief.Domain.Jobs;
+using MerienelBrief.Domain.Reading;
 using MerienelBrief.Domain.Sources;
 using MerienelBrief.Infrastructure.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -64,7 +65,7 @@ public sealed class ClusteringAndCleanupTests(PipelineApiFactory factory) : IAsy
     }
 
     [Fact]
-    public async Task Cleanup_purges_old_unused_items_empty_closed_clusters_old_sessions_and_expired_tokens()
+    public async Task Cleanup_purges_old_unused_items_empty_closed_clusters_old_sessions_old_usage_and_expired_tokens()
     {
         var source = await factory.AddSourceAsync();
         factory.Sources.Respond(source.Id, Entries.News("viejo", "Noticia antigua"), Entries.News("usado", "Noticia usada en un artículo"));
@@ -79,6 +80,10 @@ public sealed class ClusteringAndCleanupTests(PipelineApiFactory factory) : IAsy
             await db.Database.ExecuteSqlAsync($"UPDATE app.source_items SET status = 'Used' WHERE external_id = 'usado'");
             db.RefreshTokens.Add(new RefreshToken { Id = expiredToken, UserId = user.UserId, TokenHash = "caducado", FamilyId = Guid.NewGuid(), CreatedAt = now.AddDays(-40), ExpiresAt = now.AddDays(-10) });
             db.RefreshTokens.Add(new RefreshToken { Id = liveToken, UserId = user.UserId, TokenHash = "vigente", FamilyId = Guid.NewGuid(), CreatedAt = now, ExpiresAt = now.AddDays(60) });
+            // Uso diario: uno de hace 14 meses (se purga) y otro de hace 11 (se conserva aun con el reloj adelantado, SECURITY.md §5).
+            var today = DateOnly.FromDateTime(now.UtcDateTime);
+            db.DailyUsage.Add(DailyUsage.Start(user.UserId, today.AddMonths(-14)));
+            db.DailyUsage.Add(DailyUsage.Start(user.UserId, today.AddMonths(-11)));
             await db.SaveChangesAsync();
         });
 
@@ -94,7 +99,10 @@ public sealed class ClusteringAndCleanupTests(PipelineApiFactory factory) : IAsy
             Assert.Equal(1, await db.StoryClusters.CountAsync());
             Assert.False(await db.RefreshTokens.AnyAsync(t => t.Id == expiredToken));
             Assert.True(await db.RefreshTokens.AnyAsync(t => t.Id == liveToken));
+            var kept = await db.DailyUsage.Where(u => u.UserId == user.UserId).Select(u => u.UsageDate).ToListAsync();
+            Assert.Equal([DateOnly.FromDateTime(now.UtcDateTime).AddMonths(-11)], kept);
         });
+        Assert.Contains("\"dailyUsage\":1", run.Details, StringComparison.Ordinal);
     }
 
     [Fact]

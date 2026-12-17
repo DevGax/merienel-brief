@@ -300,6 +300,8 @@ export interface AdminUser {
   blockedReason: string | null;
   createdAt: string;
   lastLoginAt: string | null;
+  /** Tiene activada la verificación en dos pasos. */
+  mfaEnabled: boolean;
 }
 
 export interface JobRun {

@@ -366,4 +366,65 @@ Formato: contexto → decisión → alternativas → consecuencias. Estado: `Pro
 - **Consecuencias:**
   - La E2E de CI desactiva los disparos programados del Worker. Si no, la agrupación de las :15 podía convertir la semilla en noticias, que nunca se aprueban solas, según la hora a la que corriera la prueba.
   - Las copias externas y cifradas son responsabilidad del propietario (`OPERATIONS.md` §5).
-  - Caddy sigue corriendo como root dentro del contenedor, sin capacidades (riesgo A3 de `SECURITY_REVIEW.md`).
+  - Caddy sigue corriendo como root dentro del contenedor, sin capacidades (riesgo A3 de `SECURITY_REVIEW.md`). *Resuelto en M10 (ADR-037).*
+
+## ADR-034 — Anonimizar la auditoría al borrar una cuenta sin romper el append-only
+**Estado:** Aceptada · 2026-12-17 (M10)
+- **Contexto:** el borrado de cuenta (RGPD) dejaba en `audit_logs` el id del usuario, su IP y, en las filas sobre su cuenta, datos como el motivo de un bloqueo. La tabla es append-only por trigger (ADR-025) y el rol de ejecución no tiene `UPDATE` (ADR-031). Hallazgo A2 de `SECURITY_REVIEW.md`.
+- **Decisión:**
+  - Función `app.anonymize_audit_subject(uuid)`, `SECURITY DEFINER` con `search_path` fijo y `EXECUTE` revocado a `PUBLIC`; el migrador la concede al rol de ejecución.
+  - La función activa la variable de sesión `merienel.audit_anonymize` y hace dos `UPDATE`: en las filas en las que actuó el usuario, `actor_id` e `ip` a NULL (se conservan acción, rol y fecha); en las filas sobre su cuenta, `entity_id` pasa a `anonimizado` y `before`/`after` a NULL.
+  - El trigger de sentencia solo deja pasar un `UPDATE` con la variable activa. Un trigger de fila nuevo comprueba que solo cambian esas columnas y a esos valores. `DELETE` y `TRUNCATE` siguen prohibidos.
+  - `AccountService.DeleteAccountAsync` anonimiza, borra y deja una fila `account.deleted` (actor `System`, sin datos personales, con el número de filas anonimizadas) en una transacción.
+- **Alternativas descartadas:**
+  - Borrar las filas del usuario: rompe el append-only y la trazabilidad de lo que hizo un Admin.
+  - Seudonimizar con un hash del id: con el id a mano se puede recalcular, así que sigue siendo un dato personal.
+  - Dar `UPDATE` al rol de ejecución: cualquier fallo en la aplicación podría reescribir la auditoría.
+- **Consecuencias:** activar la variable a mano no da más poder que la función, porque el trigger de fila limita columnas y valores (`AuditAnonymizationTests`, `DatabaseRoleTests`).
+
+## ADR-035 — Verificación en dos pasos (TOTP) obligatoria para la mesa
+**Estado:** Aceptada · 2026-12-17 (M10)
+- **Contexto:** una contraseña de Editor o Admin robada daba acceso completo a la mesa (hallazgo A1, ASVS V2.8 y V4.3.1).
+- **Decisión:**
+  - TOTP (RFC 6238) con el proveedor de autenticador de ASP.NET Core Identity y 10 códigos de recuperación de un solo uso. Obligatorio para `Editor` y `Admin`; opcional para lectores.
+  - **Sesión verificada:** `refresh_tokens.mfa_verified_at` marca la sesión (la familia) que superó el segundo factor y se hereda en cada rotación. El access token de esa sesión lleva `amr: ["pwd", "mfa"]` (RFC 8176).
+  - **Políticas:** `RequireEditor` y `RequireAdmin` exigen el rol y el claim `amr=mfa`. Si solo falta el claim, un `IAuthorizationMiddlewareResultHandler` responde 403 `mfa-required` y Angular lleva al perfil.
+  - **Acceso en dos pasos:** con la verificación activa, `/auth/login` devuelve un reto (Data Protection con caducidad de 5 min, ligado al sello de seguridad) en vez de la sesión; `/auth/login/mfa` la completa. Los fallos de código cuentan para el bloqueo por intentos, que no se pone a cero hasta superar los dos pasos.
+  - **Antirrepetición:** se guarda el hash de cada código TOTP aceptado durante 5 pasos de 30 s; el mismo código no entra dos veces.
+  - **Gestión** en `/auth/mfa` (bajo `/auth` para que llegue la cookie de la sesión actual): configurar, activar (devuelve los códigos y marca la sesión), desactivar (contraseña + código) y renovar códigos. Un Admin puede restablecer el segundo factor de otra cuenta (cierra sus sesiones), nunca el propio.
+  - **Cifrado en reposo:** `ProtectedUserStore` cifra con Data Protection los valores de `identity.user_tokens` (secreto, códigos de recuperación y antirrepetición). Una copia de la base sin las claves no sirve para generar códigos.
+  - Sin librería de QR: se muestra la clave en grupos y un enlace `otpauth://` que abre la app en el móvil.
+- **Alternativas descartadas:**
+  - WebAuthn/passkeys: mejor contra el phishing, pero el esquema de Identity está fijado en `Version1` sin passkeys (ADR-021) y exige más trabajo de interfaz. Queda como mejora.
+  - Códigos por correo: el correo no es un segundo factor independiente.
+  - Pedir el código en cada acción sensible: demasiada fricción para una mesa pequeña; la sesión verificada caduca igualmente a los 30 días.
+- **Consecuencias:**
+  - Las pruebas de la mesa activan el segundo factor con un TOTP propio (`MfaHelpers`, Node `e2e-fullstack/totp.ts`), comprobado con los vectores del RFC 6238.
+  - Una sesión iniciada antes de activar el segundo factor en otro dispositivo no gana acceso a la mesa hasta volver a entrar con código.
+
+## ADR-036 — Modelo de IA configurable de forma global (Opus 5.5 o Haiku 5.5)
+**Estado:** Aceptada · 2026-12-17 (M10)
+- **Contexto:** la primera versión no tiene presupuesto. La suscripción Pro de claude.ai no sirve para la API. Con Opus 5.5 y 4 piezas al día el gasto ronda los 40 USD/mes; con Haiku 5.5, 1 USD/mes.
+- **Decisión:**
+  - `AI:Model` (`AI_MODEL` en Compose) fija el modelo de todas las operaciones. `AI:Operations:<Op>:Model` sigue mandando sobre él. Esfuerzo y `max_tokens` se quedan con los valores de cada operación.
+  - Precios de Haiku 5.5 incluidos (0,10/0,50 USD por millón; caché 0,01/0,125). El validador sigue exigiendo precio para cualquier modelo configurado.
+  - El *fallback* de servidor ante rechazos solo se envía a los modelos que lo admiten (`AiModels.SupportsRefusalFallbacks`). Haiku 5.5 no lo tiene, y enviarlo podía hacer fallar la petición.
+  - El valor por defecto sigue siendo `claude-opus-5-5`: pasar a Haiku es decisión del propietario.
+- **Alternativas descartadas:**
+  - Haiku solo para el triaje: ahorra poco, porque la redacción es la llamada más cara.
+  - Un proveedor gratuito o un modelo local: cambiaría la integración y la calidad sin poder medirla.
+- **Consecuencias:** la calidad con Haiku está sin medir hasta que se ejecute `LiveAiEvalTests`. La revisión humana sigue siendo obligatoria (`AutoApprove=false`).
+
+## ADR-037 — Caddy sin root y sin capacidades
+**Estado:** Aceptada · 2026-12-17 (M10)
+- **Contexto:** Caddy corría como root dentro del contenedor, con `NET_BIND_SERVICE` (hallazgo A3).
+- **Decisión:**
+  - La imagen crea el usuario `caddy` (UID 10001), le da `/data` y `/config` y arranca con `USER caddy`.
+  - El servicio `web` ya no añade capacidades: hereda `cap_drop: ALL` y `no-new-privileges`. Abre 80 y 443 con el sysctl `net.ipv4.ip_unprivileged_port_start=0`, que solo afecta al espacio de red de ese contenedor.
+  - Se quita el `setcap` del binario: con `no-new-privileges`, las capacidades de fichero no se aplican.
+- **Alternativas descartadas:**
+  - Escuchar en 8080/8443 y mapear 80/443 en el anfitrión: la redirección automática a HTTPS y la configuración ACME tendrían que conocer los puertos externos.
+  - Mantener `NET_BIND_SERVICE` con un usuario sin privilegios: no funciona con `no-new-privileges`, que no se quiere quitar.
+- **Consecuencias:**
+  - Comprobado en un contenedor aislado: UID 10001, capacidades a cero, sirve en el 80 y escribe en `/data` y `/config`. Sin el sysctl, el arranque falla con `permission denied`.
+  - Los volúmenes `caddy_data` y `caddy_config` creados antes de M10 necesitan un `chown` único (`OPERATIONS.md` §6).

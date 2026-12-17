@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   OnInit,
+  input,
   computed,
   inject,
   signal,
@@ -24,12 +25,13 @@ import { ThemePreference } from '../../core/theme/theme.service';
 import { applyServerErrors, fieldError } from '../../shared/forms/field-error';
 import { formatInZone, timeZoneOptions } from '../../shared/forms/time-zones';
 import { firstValueFrom } from 'rxjs';
+import { TwoFactor } from './two-factor';
 
 type Status = { kind: 'ok' | 'error'; text: string } | null;
 
 @Component({
   selector: 'mb-profile',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, TwoFactor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <p class="kicker">Tu cuenta</p>
@@ -205,6 +207,9 @@ type Status = { kind: 'ok' | 'error'; text: string } | null;
         </div>
       </form>
 
+      <h2 id="verificacion">Verificación en dos pasos</h2>
+      <mb-two-factor [required]="verificacion() === 'requerida'" />
+
       <h2 id="tus-datos">Tus datos</h2>
       <p>
         Puedes descargar una copia de tus datos o borrar la cuenta. El borrado es inmediato y no se
@@ -266,6 +271,8 @@ type Status = { kind: 'ok' | 'error'; text: string } | null;
   `,
 })
 export class Profile implements OnInit {
+  /** `requerida` cuando la mesa nos manda a activar la verificación en dos pasos (roleGuard). */
+  readonly verificacion = input<string>();
   private readonly account = inject(AccountService);
   private readonly auth = inject(AuthService);
   private readonly reading = inject(ReadingPreferences);

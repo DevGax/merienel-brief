@@ -156,3 +156,45 @@ test('un editor no ve ajustes, usuarios ni fuentes', async ({ page, context }) =
     await expect(nav.getByRole('link', { name })).toHaveCount(0);
   }
 });
+
+test('sin verificación en dos pasos, la mesa lleva al perfil para activarla', async ({
+  page,
+  context,
+}) => {
+  const fake = new AdminFake(['Reader', 'Editor'], false);
+  await fake.install(context);
+  await context.route('**/api/v1/me', (r) =>
+    r.fulfill({
+      json: {
+        id: 'u-editor',
+        email: 'editora@example.com',
+        displayName: 'Editora',
+        roles: ['Reader', 'Editor'],
+        timeZone: 'Europe/Madrid',
+        pendingTimeZone: null,
+        pendingTimeZoneEffectiveAt: null,
+        timeZoneChangeAvailableAt: null,
+        createdAt: '2026-12-01T10:00:00Z',
+      },
+    }),
+  );
+  await context.route('**/api/v1/me/preferences', (r) =>
+    r.fulfill({
+      json: {
+        theme: 'system',
+        fontScalePercent: 100,
+        reducedMotion: false,
+        preferredCategoryIds: [],
+      },
+    }),
+  );
+
+  await page.goto('/admin');
+  await expect(page).toHaveURL(/\/perfil\?verificacion=requerida#verificacion$/);
+  await expect(page.getByRole('alert')).toContainText(
+    'Para entrar en la mesa de redacción necesitas la verificación en dos pasos.',
+  );
+  await expect(
+    page.getByRole('button', { name: 'Configurar la verificación en dos pasos' }),
+  ).toBeVisible();
+});

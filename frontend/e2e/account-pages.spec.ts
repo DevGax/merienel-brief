@@ -10,7 +10,14 @@ import {
   test,
 } from './support';
 
-const USER = { id: 'u-1', email: 'lectora@example.com', displayName: 'Lectora', roles: ['Reader'] };
+const USER = {
+  id: 'u-1',
+  email: 'lectora@example.com',
+  displayName: 'Lectora',
+  roles: ['Reader'],
+  mfaEnabled: false,
+};
+const MFA_OFF = { enabled: false, required: false, recoveryCodesLeft: 0 };
 const PROFILE = {
   ...USER,
   timeZone: 'Europe/Madrid',
@@ -146,9 +153,11 @@ async function mockSignedInApi(page: Page) {
         accessToken: 'token-de-prueba',
         accessTokenExpiresAt: new Date(Date.now() + 600_000).toISOString(),
         user: USER,
+        mfa: false,
       },
     }),
   );
+  await page.route('**/api/v1/auth/mfa', (route) => route.fulfill({ json: MFA_OFF }));
   await page.route('**/api/v1/me', (route) => {
     expect(route.request().headers()['authorization']).toBe('Bearer token-de-prueba');
     return route.fulfill({ json: PROFILE });
@@ -201,4 +210,111 @@ test('entrar, ver el perfil, aplicar preferencias y salir', async ({ page }) => 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('link', { name: 'Entrar' })).toBeVisible();
   await expect(page.locator('html')).not.toHaveAttribute('data-reduced-motion');
+});
+
+test('con verificación en dos pasos, la contraseña lleva a pedir el código', async ({
+  page,
+  consoleErrors,
+}) => {
+  allowFailedRequests(consoleErrors, 401);
+  await mockSignedInApi(page);
+  await page.route('**/api/v1/auth/login', (route) =>
+    route.fulfill({
+      json: { mfaRequired: true, challenge: 'reto-firmado', expiresAt: '2099-01-01T00:00:00Z' },
+    }),
+  );
+  let attempts = 0;
+  await page.route('**/api/v1/auth/login/mfa', (route) => {
+    expect(route.request().postDataJSON().challenge).toBe('reto-firmado');
+    attempts += 1;
+    return attempts === 1
+      ? route.fulfill({
+          status: 401,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({
+            type: 'https://merienel-brief/problems/invalid-mfa-code',
+            title: 'El código no es válido',
+            detail: 'Revisa el código de tu app (cambia cada 30 segundos).',
+            status: 401,
+          }),
+        })
+      : route.fulfill({
+          json: {
+            accessToken: 'token-de-prueba',
+            accessTokenExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+            user: { ...USER, mfaEnabled: true },
+            mfa: true,
+          },
+        });
+  });
+
+  await page.goto('/entrar?volver=%2Fperfil');
+  await page.getByLabel('Correo electrónico').fill('lectora@example.com');
+  await page.getByLabel('Contraseña', { exact: true }).fill('una frase larga y propia');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Verificación en dos pasos');
+  const code = page.getByLabel('Código');
+  await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
+  await expectNoSeriousViolations(page);
+  await code.fill('000000');
+  await page.getByRole('button', { name: 'Verificar' }).click();
+  await expect(page.getByRole('alert')).toContainText('cambia cada 30 segundos');
+
+  await code.fill('123456');
+  await page.getByRole('button', { name: 'Verificar' }).click();
+  await expect(page).toHaveURL(/\/perfil$/);
+});
+
+test('activar la verificación en dos pasos muestra la clave y los códigos de recuperación', async ({
+  page,
+}) => {
+  await mockSignedInApi(page);
+  let enabled = false;
+  await page.route('**/api/v1/auth/mfa', (route) =>
+    route.fulfill({
+      json: enabled ? { enabled: true, required: false, recoveryCodesLeft: 10 } : MFA_OFF,
+    }),
+  );
+  await page.route('**/api/v1/auth/mfa/setup', (route) => {
+    expect(route.request().headers()['x-csrf']).toBe('1');
+    return route.fulfill({
+      json: {
+        sharedKey: 'abcd efgh ijkl mnop',
+        authenticatorUri: 'otpauth://totp/MERIENEL%20BRIEF:lectora%40example.com?secret=ABCD',
+      },
+    });
+  });
+  await page.route('**/api/v1/auth/mfa/enable', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ code: '123456' });
+    enabled = true;
+    return route.fulfill({ json: { recoveryCodes: ['AAAAA-11111', 'BBBBB-22222'] } });
+  });
+  await page.route('**/api/v1/auth/refresh', (route) =>
+    route.fulfill({
+      json: {
+        accessToken: 'token-de-prueba',
+        accessTokenExpiresAt: new Date(Date.now() + 600_000).toISOString(),
+        user: { ...USER, mfaEnabled: enabled },
+        mfa: enabled,
+      },
+    }),
+  );
+
+  await page.goto('/perfil');
+  await page.getByRole('button', { name: 'Configurar la verificación en dos pasos' }).click();
+  await expect(page.getByText('abcd efgh ijkl mnop')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'abrirla directamente en la app' })).toHaveAttribute(
+    'href',
+    /^otpauth:\/\/totp\//,
+  );
+  await page.getByLabel('Escribe el código de 6 dígitos que muestra la app').fill('123456');
+  await page.getByRole('button', { name: 'Activar' }).click();
+
+  const codes = page.getByRole('list', { name: 'Códigos de recuperación' });
+  await expect(codes.getByRole('listitem')).toHaveCount(2);
+  await expect(codes).toContainText('AAAAA-11111');
+  await expectNoSeriousViolations(page);
+  await page.getByRole('button', { name: 'Ya los he guardado' }).click();
+  await expect(page.getByText('Te quedan 10 códigos de recuperación.')).toBeVisible();
 });

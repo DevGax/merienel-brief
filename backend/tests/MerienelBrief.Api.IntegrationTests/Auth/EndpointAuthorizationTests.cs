@@ -27,6 +27,7 @@ public sealed partial class EndpointAuthorizationTests(PostgresApiFactory factor
         "POST /api/v1/auth/verify-email",
         "POST /api/v1/auth/resend-verification",
         "POST /api/v1/auth/login",
+        "POST /api/v1/auth/login/mfa",
         "POST /api/v1/auth/refresh",
         "POST /api/v1/auth/logout",
         "POST /api/v1/auth/forgot-password",

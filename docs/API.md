@@ -20,12 +20,18 @@
 | POST | `/auth/register` | `{email, password, displayName?, timeZone}` → 202. Envía email de verificación. Respuesta idéntica si el email existe (no enumeración). 400 con errores por campo si la contraseña no cumple la política; 422 `invalid-time-zone`. |
 | POST | `/auth/verify-email` | `{userId, token}` → 204 · 400 `invalid-or-expired-link`. |
 | POST | `/auth/resend-verification` | `{email}` → 202 siempre. |
-| POST | `/auth/login` | `{email, password}` → 200 `{accessToken, accessTokenExpiresAt, user}` + `Set-Cookie: mb_refresh`. 401 `invalid-credentials` (también si está bloqueada) · 403 `email-not-verified`. |
+| POST | `/auth/login` | `{email, password}` → 200 `{accessToken, accessTokenExpiresAt, user, mfa}` + `Set-Cookie: mb_refresh`. Con verificación en dos pasos activa → 200 `{mfaRequired: true, challenge, expiresAt}` sin cookie (el reto vale 5 min). 401 `invalid-credentials` (también si está bloqueada) · 403 `email-not-verified`. `user` incluye `mfaEnabled`; `mfa` dice si la sesión superó el segundo factor. — *M10* |
+| POST | `/auth/login/mfa` | `{challenge, code}`: código de 6 dígitos de la app o código de recuperación (`XXXXX-XXXXX`, se consume) → 200 como login con `mfa: true`. 401 `invalid-mfa-code` (también con un reto caducado o manipulado, un código ya usado o la cuenta bloqueada; los fallos cuentan para el bloqueo por intentos). — *M10* |
 | POST | `/auth/refresh` | Requiere `X-CSRF: 1` (400 `csrf-header-missing`). Rota el refresh → 200 como login · 204 sin cookie · 401 `session-expired` (reutilización fuera del margen ⇒ revoca la familia y borra la cookie). |
 | POST | `/auth/logout` | Requiere `X-CSRF: 1`. Revoca la sesión actual y borra la cookie → 204. |
 | POST | `/auth/forgot-password` | `{email}` → 202 siempre. |
 | POST | `/auth/reset-password` | `{userId, token, newPassword}` → 204; confirma el email, quita el bloqueo y revoca todas las sesiones. 400 si el enlace no vale o la contraseña no cumple la política. |
 | POST | `/auth/change-password` | **Autenticado** + `X-CSRF: 1`. `{currentPassword, newPassword}` → 204; revoca las demás sesiones (no la actual). |
+| GET | `/auth/mfa` | **Autenticado.** `{enabled, required, recoveryCodesLeft}`; `required` si el rol es `Editor` o `Admin`. — *M10* |
+| POST | `/auth/mfa/setup` | **Autenticado** + `X-CSRF: 1`. Genera un secreto nuevo sin activarlo → 200 `{sharedKey, authenticatorUri}` (`otpauth://totp/…`). 409 `mfa-already-enabled`. — *M10* |
+| POST | `/auth/mfa/enable` | **Autenticado** + `X-CSRF: 1`. `{code}` → 200 `{recoveryCodes}` (10, solo se muestran ahora) y marca como verificada la sesión de la cookie: el siguiente `/auth/refresh` da un token con `amr=mfa`. 400 `invalid-mfa-code` · 409 `mfa-already-enabled`. Auditado (`account.mfa-enabled`). — *M10* |
+| POST | `/auth/mfa/disable` | **Autenticado** + `X-CSRF: 1`. `{password, code}` → 204; ninguna sesión sigue contando como verificada. 400 `wrong-password` · `invalid-mfa-code` · 409 `mfa-not-enabled`. Auditado (`account.mfa-disabled`). — *M10* |
+| POST | `/auth/mfa/recovery-codes` | **Autenticado** + `X-CSRF: 1`. `{code}` (de la app) → 200 `{recoveryCodes}`; los anteriores dejan de valer. Auditado (`account.mfa-recovery-codes`). — *M10* |
 
 Enlaces de los correos: `{Auth:PublicBaseUrl}/verificar-email?u=<userId>&t=<token>` y `/restablecer-contrasena?u=&t=` (token Base64url, válido 24 h).
 
@@ -63,7 +69,7 @@ Implementado en M4 (ADR-023). Todas las respuestas llevan `Cache-Control: privat
 
 ## Administración — roles `Editor` / `Admin`
 
-Todas las rutas de administración llevan `Cache-Control: no-store` y un límite por usuario (`RateLimiting:AdminPermitsPerMinute`, 60 por defecto). El primer `Admin` se concede por consola: `dotnet MerienelBrief.Api.dll --grant-role <email> Admin` (auditado con actor `Cli`).
+Desde M10, todas exigen además una sesión con verificación en dos pasos (claim `amr=mfa`): sin ella, 403 `mfa-required` (ADR-035). Todas las rutas de administración llevan `Cache-Control: no-store` y un límite por usuario (`RateLimiting:AdminPermitsPerMinute`, 60 por defecto). El primer `Admin` se concede por consola: `dotnet MerienelBrief.Api.dll --grant-role <email> Admin` (auditado con actor `Cli`).
 
 | Ruta | Rol | Notas |
 |---|---|---|
@@ -85,7 +91,7 @@ Todas las rutas de administración llevan `Cache-Control: no-store` y un límite
 | `POST /admin/jobs/{jobKey}/trigger` (cabecera opcional `Idempotency-Key`, 8–64 de `[A-Za-z0-9_-]`) | Admin | `jobKey`: `ingest`, `cluster`, `cleanup`, `triage`, `generate`, `evaluate`, `prepare-edition`, `publish-edition`. En la interfaz, botón «Ejecutar ahora» de *Ejecuciones* (M8). Encola el disparo en Quartz: lo ejecuta **un** Worker. 202 `{jobKey, requestId, accepted: true}`; la misma clave otra vez → 200 `accepted: false` y no se repite. 404 `job-not-found` · 422 `invalid-idempotency-key` · 503 `scheduler-not-ready` si ningún Worker ha registrado aún el job. Auditado (`job.trigger`). — *M5* |
 | `GET /admin/settings` · `PUT /admin/settings` `{values, version}` | Admin | Composición, calidad, presupuesto, generación y, desde M8, `archive.readingPolicy` (`sharedDailyBudget` · `unlimited`; por defecto `Archive:ReadingPolicy`), con los valores por defecto al lado. Validación de rangos (422 `invalid-settings`); concurrencia optimista: una versión distinta de la guardada → **409** `settings-version-conflict`. Auditado con antes/después (`settings.update`); los jobs leen el valor nuevo sin reiniciar. — *M7* |
 | `GET /admin/ai/status` | Editor | Gasto del día y del mes frente al presupuesto, llamadas, fallos y rechazos por presupuesto del día, uso por operación y errores recientes (de `ai_usage_records`). — *M7* |
-| `GET /admin/users?query=&cursor=&limit=` · `PUT /admin/users/{id}/role` `{role}` · `POST …/block` `{reason}` · `POST …/unblock` | Admin | `role`: `Reader`, `Editor` o `Admin` (el rol `Reader` se conserva siempre). Bloquear revoca todas las sesiones y hace fallar login y refresh; es distinto del bloqueo temporal por intentos de Identity. 422 `cannot-modify-self` · `invalid-role` · 404 `user-not-found`. Auditados (`user.role-changed`, `user.blocked`, `user.unblocked`). — *M7* |
+| `GET /admin/users?query=&cursor=&limit=` · `PUT /admin/users/{id}/role` `{role}` · `POST …/block` `{reason}` · `POST …/unblock` · `POST …/mfa/reset` | Admin | `role`: `Reader`, `Editor` o `Admin` (el rol `Reader` se conserva siempre). Bloquear revoca todas las sesiones y hace fallar login y refresh; es distinto del bloqueo temporal por intentos de Identity. `mfa/reset` (M10) quita la verificación en dos pasos de otra cuenta y cierra sus sesiones. Cada usuario lleva `mfaEnabled`. 422 `cannot-modify-self` · `invalid-role` · 404 `user-not-found`. Auditados (`user.role-changed`, `user.blocked`, `user.unblocked`, `user.mfa-reset`). — *M7, M10* |
 | `GET /admin/audit-logs?entityType=&cursor=&limit=` | Admin | Solo lectura, más reciente primero. — *M5* |
 
 ## Salud

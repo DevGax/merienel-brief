@@ -100,7 +100,10 @@ public sealed class PipelineApiFactory : PostgresApiFactory
     public Task<Domain.Jobs.JobRun?> RunAsync(Domain.Jobs.JobKind kind, string key, Domain.Jobs.JobTrigger trigger = Domain.Jobs.JobTrigger.Schedule) =>
         InScopeAsync(sp => sp.GetRequiredService<PipelineRunner>().RunAsync(kind, trigger, key, null, TestContext.Current.CancellationToken));
 
-    /// <summary>Cliente autenticado con un rol (el token se emite tras conceder el rol).</summary>
+    /// <summary>
+    /// Cliente autenticado con un rol (el token se emite tras conceder el rol). Editor y Admin activan además la
+    /// verificación en dos pasos, como exige la mesa (ADR-035).
+    /// </summary>
     public async Task<(HttpClient Client, Guid UserId)> ClientWithRoleAsync(string role)
     {
         var client = CreateHttpsClient();
@@ -118,6 +121,11 @@ public sealed class PipelineApiFactory : PostgresApiFactory
 
         var session = await client.LoginAsync(email);
         client.DefaultRequestHeaders.Authorization = new("Bearer", session.AccessToken);
+        if (role != SystemRoles.Reader)
+        {
+            await client.EnrollMfaAsync();
+        }
+
         return (client, userId);
     }
 

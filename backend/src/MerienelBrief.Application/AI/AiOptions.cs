@@ -14,13 +14,24 @@ public sealed class AiOptions
 
     public AnthropicSettings Anthropic { get; set; } = new();
 
-    /// <summary>Modelo, esfuerzo y límite de salida por operación (<c>AI__Operations__Draft__Model</c>…).</summary>
+    /// <summary>
+    /// Modelo de las operaciones que no fijan el suyo (<c>AI__Model</c>). Por defecto Claude Opus 5.5; para una
+    /// primera versión de coste mínimo, <c>claude-haiku-5-5</c> (docs/AI_INTEGRATION.md).
+    /// </summary>
+    public string Model { get; set; } = AiModels.Default;
+
+    /// <summary>
+    /// Ajustes por operación (<c>AI__Operations__Draft__Model</c>…). Cada campo que falte toma el valor por defecto
+    /// de la operación, y el modelo, el de <see cref="Model"/>.
+    /// </summary>
     public Dictionary<string, AiOperationSettings> Operations { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Precio por millón de tokens de cada modelo. Sin precio no se puede presupuestar: no se llama.</summary>
     public Dictionary<string, AiModelPricing> Pricing { get; set; } = new(StringComparer.Ordinal)
     {
-        ["claude-opus-5-5"] = new() { InputPerMTok = 4m, OutputPerMTok = 20m, CacheReadPerMTok = 0.20m, CacheWritePerMTok = 5m },
+        [AiModels.Default] = new() { InputPerMTok = 4m, OutputPerMTok = 20m, CacheReadPerMTok = 0.20m, CacheWritePerMTok = 5m },
+        // Tarifa de prompts de hasta 100 000 tokens (los del pipeline son mucho menores); por encima es 5 veces mayor.
+        [AiModels.Haiku] = new() { InputPerMTok = 0.10m, OutputPerMTok = 0.50m, CacheReadPerMTok = 0.01m, CacheWritePerMTok = 0.125m },
     };
 
     public AiBudgetOptions Budget { get; set; } = new();
@@ -29,8 +40,38 @@ public sealed class AiOptions
 
     public GenerationOptions Generation { get; set; } = new();
 
-    public AiOperationSettings For(AiOperation operation) =>
-        Operations.TryGetValue(operation.ToString(), out var settings) ? settings : AiOperationSettings.DefaultFor(operation);
+    /// <summary>Modelo, esfuerzo y <c>max_tokens</c> efectivos de una operación.</summary>
+    public AiOperationPlan For(AiOperation operation)
+    {
+        var defaults = AiOperationSettings.DefaultFor(operation);
+        Operations.TryGetValue(operation.ToString(), out var configured);
+        return new AiOperationPlan(
+            NonBlank(configured?.Model) ?? NonBlank(Model) ?? AiModels.Default,
+            NonBlank(configured?.Effort) ?? defaults.Effort!,
+            configured?.MaxTokens ?? defaults.MaxTokens!.Value);
+    }
+
+    private static string? NonBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
+
+/// <summary>Configuración resuelta de una operación de IA.</summary>
+public sealed record AiOperationPlan(string Model, string Effort, int MaxTokens);
+
+public static class AiModels
+{
+    public const string Default = "claude-opus-5-5";
+    public const string Haiku = "claude-haiku-5-5";
+
+    /// <summary>
+    /// Modelos que admiten el <i>fallback</i> de servidor ante rechazos (beta <c>server-side-fallback-2026-07-01</c>).
+    /// Claude Haiku 5.5 no lo tiene: con él no se envía y un rechazo se queda en rechazo.
+    /// </summary>
+    private static readonly HashSet<string> WithRefusalFallbacks = new(StringComparer.Ordinal)
+    {
+        "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1",
+    };
+
+    public static bool SupportsRefusalFallbacks(string model) => WithRefusalFallbacks.Contains(model);
 }
 
 public static class AiProviders
@@ -47,21 +88,25 @@ public sealed class AnthropicSettings
     /// <summary>Opcional: si falta, el SDK usa <c>ANTHROPIC_API_KEY</c> o el perfil de <c>ant auth login</c>.</summary>
     public string? ApiKey { get; set; }
 
-    /// <summary>Si el modelo rechaza la petición, el servidor la reintenta con el modelo recomendado (beta).</summary>
+    /// <summary>
+    /// Si el modelo rechaza la petición, el servidor la reintenta con el modelo recomendado (beta). Solo se envía a
+    /// los modelos que lo admiten (<see cref="AiModels.SupportsRefusalFallbacks"/>).
+    /// </summary>
     public bool UseRefusalFallbacks { get; set; } = true;
 
     [Range(10, 900)]
     public int TimeoutSeconds { get; set; } = 300;
 }
 
+/// <summary>Ajustes configurados de una operación; los que falten se resuelven en <see cref="AiOptions.For"/>.</summary>
 public sealed class AiOperationSettings
 {
-    public string Model { get; set; } = "claude-opus-5-5";
+    public string? Model { get; set; }
 
     /// <summary><c>low</c>, <c>medium</c>, <c>high</c>, <c>xhigh</c> o <c>max</c>.</summary>
-    public string Effort { get; set; } = "high";
+    public string? Effort { get; set; }
 
-    public int MaxTokens { get; set; } = 8_000;
+    public int? MaxTokens { get; set; }
 
     public static AiOperationSettings DefaultFor(AiOperation operation) => operation switch
     {
@@ -70,7 +115,7 @@ public sealed class AiOperationSettings
         AiOperation.Draft => new() { Effort = "high", MaxTokens = 16_000 },
         AiOperation.VerifyClaims => new() { Effort = "medium", MaxTokens = 8_000 },
         AiOperation.Evaluate => new() { Effort = "medium", MaxTokens = 4_000 },
-        _ => new(),
+        _ => new() { Effort = "high", MaxTokens = 8_000 },
     };
 }
 
@@ -168,11 +213,7 @@ public sealed class AiOptionsValidator : IValidateOptions<AiOptions>
         foreach (var operation in Enum.GetValues<AiOperation>())
         {
             var settings = options.For(operation);
-            if (string.IsNullOrWhiteSpace(settings.Model))
-            {
-                errors.Add($"AI:Operations:{operation}:Model es obligatorio.");
-            }
-            else if (!options.Pricing.ContainsKey(settings.Model))
+            if (!options.Pricing.ContainsKey(settings.Model))
             {
                 errors.Add($"AI:Pricing no tiene precio para {settings.Model} (operación {operation}): sin precio no hay presupuesto.");
             }

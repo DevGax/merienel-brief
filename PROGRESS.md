@@ -13,9 +13,44 @@ _Última actualización: 2026-12-17_
 | M6 — Pipeline de IA y calidad editorial | **Completado** y fusionado en `main` (PR #6) con `FakeAIProvider`. **La ejecución real controlada queda aplazada** por decisión del propietario (coste) |
 | M7 — Ediciones diarias y administración editorial | **Completado** y fusionado en `main` (PR #7) |
 | M8 — Archivo, búsqueda y pulido de experiencia | **Completado** y fusionado en `main` (PR #8) |
-| M9 — Producción | **Completado en local** (rama `feature/m9-produccion`), pendiente de revisión y commit del propietario |
+| M9 — Producción | **Completado** y fusionado en `main` (commit `cd26247` y PR #9 con las correcciones de CI: imágenes web y PostgreSQL sin CVE altas, E2E de ajustes estable). CI en verde |
+| M10 — Preparación del lanzamiento | **Completado** en la rama `feature/m10-lanzamiento`, pendiente de revisión y PR del propietario |
 
-## M9 — Producción (rama `feature/m9-produccion`)
+## Después de M9
+
+- 2026-12-17 — `docs/MANUAL.md`: manual de ejecución y pruebas. La preparación del entorno de la demo y su `docker compose config` se han comprobado en local; el stack que levanta es el mismo de la E2E del CI (en verde), con otro nombre, puertos y subred.
+- Decisiones del propietario sobre lo que quedaba: Haiku 5.5 configurable como IA de coste mínimo; cerrar A1, A2 y A3; aceptar A4; purgar `daily_usage`. Es el hito M10. El despliegue real, al final.
+
+## M10 — Preparación del lanzamiento (rama `feature/m10-lanzamiento`)
+
+### Implementado y verificado
+- **Verificación en dos pasos (A1, ADR-035):**
+  - TOTP con 10 códigos de recuperación, obligatorio para `Editor` y `Admin` y opcional para lectores.
+  - Acceso en dos pasos con reto firmado de 5 min. Los fallos cuentan para el bloqueo y hay antirrepetición.
+  - Sesión verificada (`refresh_tokens.mfa_verified_at`) y claim `amr=mfa` que exigen las políticas de la mesa, con 403 `mfa-required`.
+  - Secretos cifrados con Data Protection (`ProtectedUserStore`). Restablecimiento por un Admin, auditado.
+  - Interfaz: segundo paso en `/entrar`, sección «Verificación en dos pasos» en el perfil (clave, enlace `otpauth`, códigos descargables, renovar, desactivar), guard de la mesa que lleva al perfil y «Restablecer dos pasos» en *Usuarios*.
+- **Anonimización de la auditoría (A2, ADR-034):** al borrar una cuenta, `app.anonymize_audit_subject` quita actor, IP y datos de sus filas sin romper el append-only. Queda una fila `account.deleted` sin datos personales.
+- **Caddy sin root (A3, ADR-037):** UID 10001, sin ninguna capacidad, puertos bajos por sysctl del contenedor. Comprobado en un contenedor aislado con la imagen base (UID, capacidades a cero, sirve en el 80, escribe en `/data` y `/config`; sin el sysctl falla). El `chown` de los volúmenes antiguos (`OPERATIONS.md` §6) también se comprobó en un volumen desechable.
+- **IA de coste mínimo (ADR-036):** `AI_MODEL` cambia el modelo de todas las operaciones (precios de Haiku 5.5 incluidos). El *fallback* de servidor solo va a los modelos que lo admiten. Estimación: ≈ 40 USD/mes con Opus frente a ≈ 1 USD/mes con Haiku (`AI_INTEGRATION.md` §3).
+- **Purga de `daily_usage`** a 13 meses en la limpieza diaria.
+- **Pruebas (2026-12-17, en local):**
+  - Backend: 399 correctas, 0 errores, 8 omitidas (IA real y las que ya se omitían).
+  - Frontend: formato, contraste (76 combinaciones), 58 pruebas unitarias, compilación de producción dentro del presupuesto (359,68 kB de 360 kB) y 228 E2E correctas.
+  - Los dos TOTP de prueba (C# y Node) coinciden con los vectores del RFC 6238.
+
+### Sin verificar todavía
+- **Imágenes Docker reales y E2E del stack** (`pipeline-flow` con el alta del segundo factor): exigen descargar `golang:1.27.5-alpine3.24` para compilar Caddy. Correrán en el CI de la PR, igual que Trivy.
+- La calidad de los textos con Haiku 5.5: la ejecución real con la API sigue aplazada.
+- Revisión legal de privacidad y términos.
+
+### Riesgos
+- Si se pierden el móvil y los códigos de recuperación del único Admin, hay que crear otro Admin por consola (`--grant-role`) para restablecerlo (`OPERATIONS.md` §3).
+- Al actualizar un despliegue anterior hay que cambiar el dueño de los volúmenes de Caddy una vez (`OPERATIONS.md` §6); si no, Caddy no puede guardar certificados.
+- A4 (sin TLS entre API/Worker y PostgreSQL) queda como riesgo aceptado mientras la base esté en el mismo host.
+- El presupuesto de carga inicial queda casi al límite (359,68 de 360 kB): lo próximo que entre en la carga inicial obligará a recortar o a revisar el presupuesto.
+
+## M9 — Producción
 
 ### Implementado y verificado
 - **Despliegue de producción** (ADR-033):

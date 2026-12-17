@@ -1,5 +1,7 @@
 import { Page, expect, test } from '@playwright/test';
 
+import { totp } from './totp';
+
 /**
  * Flujo 13 (docs/TESTING.md §3): generación y publicación automática con jobs disparados a mano y el
  * proveedor de IA guionizado del Worker (deploy/docker-compose.e2e.yml). La semilla deja la edición de
@@ -44,6 +46,18 @@ test('la IA guionizada genera, evalúa y publica la edición de hoy; la de ayer 
   await page.getByLabel('Correo electrónico').fill(ADMIN_EMAIL!);
   await page.getByLabel('Contraseña', { exact: true }).fill(ADMIN_PASSWORD!);
   await page.getByRole('button', { name: 'Entrar' }).click();
+
+  // La mesa exige verificación en dos pasos (ADR-035): el Admin sembrado la activa desde su perfil.
+  await expect(page).toHaveURL(/\/perfil\?verificacion=requerida/);
+  await page.getByRole('button', { name: 'Configurar la verificación en dos pasos' }).click();
+  const sharedKey = (await page.locator('p.key code').innerText()).trim();
+  await page.getByLabel('Escribe el código de 6 dígitos que muestra la app').fill(totp(sharedKey));
+  await page.getByRole('button', { name: 'Activar' }).click();
+  await expect(
+    page.getByRole('list', { name: 'Códigos de recuperación' }).getByRole('listitem'),
+  ).toHaveCount(10);
+  await page.getByRole('button', { name: 'Ya los he guardado' }).click();
+  await page.goto('/admin/ajustes');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ajustes');
 
   // La edición sembrada de ayer es la vigente antes de publicar.

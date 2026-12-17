@@ -76,7 +76,11 @@ export class AdminFake {
   /** Simula que otro Admin guardó entre medias. */
   settingsConflict = false;
 
-  constructor(private readonly roles: string[] = ['Reader', 'Editor']) {}
+  /** `mfa`: la sesión superó la verificación en dos pasos, que la mesa exige (ADR-035). */
+  constructor(
+    private readonly roles: string[] = ['Reader', 'Editor'],
+    private readonly mfa = true,
+  ) {}
 
   private detail(a: FakeArticle) {
     const blockers = a.backed ? [] : ['Afirmaciones clave sin respaldo: C1.'];
@@ -263,8 +267,15 @@ export class AdminFake {
             email: 'editora@example.com',
             displayName: 'Editora',
             roles: this.roles,
+            mfaEnabled: this.mfa,
           },
+          mfa: this.mfa,
         },
+      }),
+    );
+    await context.route('**/api/v1/auth/mfa', (r) =>
+      r.fulfill({
+        json: { enabled: this.mfa, required: true, recoveryCodesLeft: this.mfa ? 10 : 0 },
       }),
     );
     await context.route('**/api/v1/reading/status', (r) =>
@@ -533,6 +544,7 @@ export class AdminFake {
               blockedReason: null,
               createdAt: '2026-12-01T10:00:00Z',
               lastLoginAt: '2026-12-15T08:00:00Z',
+              mfaEnabled: false,
             },
           ],
           nextCursor: null,

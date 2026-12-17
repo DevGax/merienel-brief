@@ -131,6 +131,36 @@ public sealed class AiComponentTests
     }
 
     [Fact]
+    public void The_global_model_applies_to_every_operation_and_keeps_each_operation_defaults()
+    {
+        var opus = new AiOptions();
+        Assert.All(Enum.GetValues<AiOperation>(), op => Assert.Equal("claude-opus-5-5", opus.For(op).Model));
+        Assert.Equal(new AiOperationPlan("claude-opus-5-5", "low", 6_000), opus.For(AiOperation.Triage));
+
+        var haiku = new AiOptions { Model = "claude-haiku-5-5" };
+        Assert.Equal(new AiOperationPlan("claude-haiku-5-5", "high", 16_000), haiku.For(AiOperation.Draft));
+        Assert.Equal(new AiOperationPlan("claude-haiku-5-5", "medium", 4_000), haiku.For(AiOperation.Evaluate));
+        Assert.True(new AiOptionsValidator().Validate(null, haiku).Succeeded);
+
+        // Una operación puede fijar solo el modelo (o solo el esfuerzo): el resto sale de sus valores por defecto.
+        haiku.Operations["Draft"] = new AiOperationSettings { Model = "claude-opus-5-5" };
+        haiku.Operations["Triage"] = new AiOperationSettings { Effort = "medium" };
+        Assert.Equal(new AiOperationPlan("claude-opus-5-5", "high", 16_000), haiku.For(AiOperation.Draft));
+        Assert.Equal(new AiOperationPlan("claude-haiku-5-5", "medium", 6_000), haiku.For(AiOperation.Triage));
+        Assert.True(new AiOptionsValidator().Validate(null, haiku).Succeeded);
+
+        var unpriced = new AiOptions { Model = "claude-sonnet-5-5" };
+        Assert.False(new AiOptionsValidator().Validate(null, unpriced).Succeeded);
+    }
+
+    [Fact]
+    public void Server_refusal_fallbacks_are_only_sent_to_models_that_support_them()
+    {
+        Assert.True(AiModels.SupportsRefusalFallbacks("claude-opus-5-5"));
+        Assert.False(AiModels.SupportsRefusalFallbacks("claude-haiku-5-5"));
+    }
+
+    [Fact]
     public async Task The_budget_guard_prices_each_call_and_records_failures_too()
     {
         var ledger = new MemoryLedger();

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace MerienelBrief.Infrastructure.Identity;
@@ -53,6 +54,9 @@ public static class AccountsRegistration
         services.AddSingleton<AccessTokenIssuer>();
         services.AddScoped<RefreshTokenService>();
         services.AddScoped<AccountService>();
+        services.AddScoped<MfaService>();
+        // El secreto TOTP y los códigos de recuperación, cifrados en identity.user_tokens (ADR-035).
+        services.Replace(ServiceDescriptor.Scoped<IUserStore<AppUser>, ProtectedUserStore>());
 
         services.AddSingleton<EmailOutbox>();
         services.AddScoped<IEmailSender, SmtpEmailSender>();

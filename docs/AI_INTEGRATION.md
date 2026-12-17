@@ -25,7 +25,7 @@ public interface IAiUsageLedger            // ai_usage_records, en su propio con
 ## 2. Proveedor: Anthropic
 
 - SDK oficial C#: NuGet **`Anthropic` 13.21.0** (autor Anthropic, repo `anthropics/anthropic-sdk-csharp`, Apache-2.0). Se usa solo en `Infrastructure/AI/AnthropicAIProvider.cs`, con el endpoint beta de Messages (`client.Beta.Messages.Create`).
-- **Modelo:** `claude-opus-5-5` en todas las operaciones, configurable por operación. Pasar a un modelo más barato (p. ej. `claude-haiku-5-5` para el triaje) es una decisión de coste del propietario, que se toma con resultados del conjunto de evaluación.
+- **Modelo (M10, ADR-036):** `claude-opus-5-5` por defecto en todas las operaciones. `AI__Model` (`AI_MODEL` en Compose) cambia el de todas a la vez, y `AI__Operations__<Op>__Model` el de una sola; esfuerzo y `max_tokens` siguen siendo los de cada operación. Con `claude-haiku-5-5` el coste baja unas 40 veces (§3): es la opción para una primera versión sin presupuesto. La calidad con Haiku no está medida todavía (la evaluación con la API real sigue pendiente), así que la revisión humana es obligatoria igual que con Opus.
 - **Esfuerzo** (`output_config.effort`), explícito porque en Opus 5.5 el defecto es `medium`:
 
   | Operación | Esfuerzo | `max_tokens` |
@@ -41,7 +41,7 @@ public interface IAiUsageLedger            // ai_usage_records, en su propio con
 - **Citas:** la verificación manda cada entrada de fuente como documento de texto con `citations.enabled`. Es incompatible con las salidas estructuradas, así que es otra llamada. La respuesta sigue el formato `[C3] VEREDICTO`, y cada cita se asigna a la última afirmación marcada antes de ella (`AiCalls.ParseVerification`). Además:
   - Un pasaje citado solo cuenta como evidencia si aparece **literalmente** en su documento.
   - Una afirmación «respaldada» sin ningún pasaje queda como `Unsupported`.
-- **Rechazos:** se comprueba `stop_reason` antes de leer el contenido. `refusal` da `Refused` (con categoría) y `max_tokens` da `Truncated`. Por defecto van activados los *fallbacks* del servidor (beta `server-side-fallback-2026-07-01`, `fallbacks: "default"`): si el modelo rechaza en una categoría con modelo recomendado, el servidor responde con él en la misma llamada. Se desactivan con `AI__Anthropic__UseRefusalFallbacks=false`.
+- **Rechazos:** se comprueba `stop_reason` antes de leer el contenido. `refusal` da `Refused` (con categoría) y `max_tokens` da `Truncated`. Por defecto van activados los *fallbacks* del servidor (beta `server-side-fallback-2026-07-01`, `fallbacks: "default"`): si el modelo rechaza en una categoría con modelo recomendado, el servidor responde con él en la misma llamada. Se desactivan con `AI__Anthropic__UseRefusalFallbacks=false`. Solo se envían a los modelos que los admiten (`AiModels.SupportsRefusalFallbacks`: Opus 5.5 y 5, Sonnet 5.5, Fable 5.2 y 5.1). Haiku 5.5 no tiene *fallback* de servidor: un rechazo descarta el candidato, como cualquier otro.
 - **Errores del SDK:** el SDK ya reintenta los transitorios y aquí no hay otro bucle encima.
 
   | Error | Resultado |
@@ -65,7 +65,8 @@ AI__Provider=Disabled|Anthropic|Scripted  # Disabled por defecto: el Worker no l
 AI__Anthropic__ApiKey=                  # o ANTHROPIC_API_KEY; nunca en el repositorio
 AI__Anthropic__UseRefusalFallbacks=true
 AI__Anthropic__TimeoutSeconds=300
-AI__Operations__Draft__Model=claude-opus-5-5
+AI__Model=claude-opus-5-5               # modelo de todas las operaciones (M10)
+AI__Operations__Draft__Model=claude-opus-5-5   # opcional: solo esta operación
 AI__Operations__Draft__Effort=high
 AI__Operations__Draft__MaxTokens=16000
 AI__Pricing__claude-opus-5-5__InputPerMTok=4      # también OutputPerMTok, CacheReadPerMTok, CacheWritePerMTok
@@ -80,16 +81,25 @@ AI__Quality__AutoApprove=false          # calibración: todo pasa por revisión 
 AI__Generation__NewsPerRun=1            # también EphemeridesPerRun, EvergreenPerRun, MinRelevance…
 ```
 
-`AiOptionsValidator` (con `ValidateOnStart`) exige un proveedor conocido, esfuerzos válidos, `max_tokens` en rango, umbrales coherentes y **precio para cada modelo configurado**: sin precio no se puede presupuestar y el Worker no arranca. Los precios van en configuración y se revisan a mano, porque cambian. Valores por defecto de Opus 5.5:
+`AiOptionsValidator` (con `ValidateOnStart`) exige un proveedor conocido, esfuerzos válidos, `max_tokens` en rango, umbrales coherentes y **precio para cada modelo configurado**: sin precio no se puede presupuestar y el Worker no arranca. Los precios van en configuración y se revisan a mano, porque cambian. Valores por defecto (USD por millón de tokens):
 
-| Concepto | USD por millón de tokens |
-|---|---|
-| Entrada | 4 |
-| Salida | 20 |
-| Lectura de caché | 0,20 |
-| Escritura de caché (5 min) | 5 |
+| Concepto | Opus 5.5 | Haiku 5.5 (prompts ≤ 100 K tokens) |
+|---|---|---|
+| Entrada | 4 | 0,10 |
+| Salida | 20 | 0,50 |
+| Lectura de caché | 0,20 | 0,01 |
+| Escritura de caché (5 min) | 5 | 0,125 |
 
-En Compose: `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_BUDGET_DAILY_USD`, `AI_BUDGET_MONTHLY_USD` y `AI_MAX_ARTICLES_PER_DAY` en `deploy/.env`.
+Haiku cobra 0,50/2,50 por encima de 100 K tokens de prompt; aquí ningún prompt se acerca (documentos de fuentes recortados y `max_tokens` ≤ 16 000).
+
+**Coste estimado** con 4 piezas al día. Es un orden de magnitud: el real se ve en *Administración → IA* (`ai_usage_records`).
+
+- Supuesto por pieza: unas 5 llamadas (triaje repartido, hechos, redacción, verificación y evaluación) con ≈ 20 000 tokens de entrada y ≈ 12 000 de salida, pensamiento incluido.
+- Opus 5.5: ≈ 0,32 USD por pieza → ≈ 1,3 USD/día → **≈ 40 USD/mes**.
+- Haiku 5.5: ≈ 0,008 USD por pieza → ≈ 0,03 USD/día → **≈ 1 USD/mes**.
+- Peor caso (todas las llamadas agotan `max_tokens`, ≈ 42 000 de salida por pieza): ≈ 1 USD por pieza con Opus y ≈ 0,025 con Haiku. Por eso, con Haiku bastan `AI_BUDGET_DAILY_USD=0.25` y `AI_BUDGET_MONTHLY_USD=3`.
+
+En Compose: `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_MODEL`, `AI_BUDGET_DAILY_USD`, `AI_BUDGET_MONTHLY_USD` y `AI_MAX_ARTICLES_PER_DAY` en `deploy/.env`.
 
 ## 4. Protección de gasto y anti-bucles
 

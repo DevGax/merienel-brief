@@ -16,16 +16,18 @@ public sealed record AdminUserDto(
     bool Blocked,
     string? BlockedReason,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? LastLoginAt);
+    DateTimeOffset? LastLoginAt,
+    bool MfaEnabled = false);
 
 public sealed record AdminUserPage(IReadOnlyList<AdminUserDto> Items, string? NextCursor);
 
 /// <summary>
 /// Usuarios desde la administración: rol (Reader, Editor o Admin) y bloqueo. Nadie cambia su propio rol ni
 /// se bloquea a sí mismo, así que siempre queda al menos el Admin que actúa. Un cambio de rol se aplica en
-/// el siguiente token (≤ 10 min); un bloqueo revoca además todas las sesiones de inmediato.
+/// el siguiente token (≤ 10 min); un bloqueo revoca además todas las sesiones de inmediato. Un Admin puede
+/// restablecer el segundo factor de otra persona que haya perdido el dispositivo y los códigos (M10).
 /// </summary>
-public sealed class AdminUsersService(UserManager<AppUser> users, AppDbContext db, RefreshTokenService refreshTokens, Auditor auditor, TimeProvider clock)
+public sealed class AdminUsersService(UserManager<AppUser> users, AppDbContext db, RefreshTokenService refreshTokens, MfaService mfa, Auditor auditor, TimeProvider clock)
 {
     public const int MaxPageSize = 100;
 
@@ -115,11 +117,29 @@ public sealed class AdminUsersService(UserManager<AppUser> users, AppDbContext d
         return ToDto(user, await users.GetRolesAsync(user));
     }
 
+    /// <summary>Quita el segundo factor de otra cuenta y cierra todas sus sesiones; tendrá que configurarlo de nuevo.</summary>
+    public async Task<AdminUserDto> ResetMfaAsync(Guid id, AuditActor actor, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        var user = await FindForChangeAsync(id, actor);
+        if (user.TwoFactorEnabled)
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await mfa.TurnOffAsync(user, cancellationToken);
+            await refreshTokens.RevokeAllAsync(user.Id, null, cancellationToken);
+            auditor.Record(actor, "user.mfa-reset", "user", id.ToString());
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return ToDto(user, await users.GetRolesAsync(user));
+    }
+
     private async Task<AppUser> FindForChangeAsync(Guid id, AuditActor actor)
     {
         if (actor.UserId == id)
         {
-            throw new DomainException("cannot-modify-self", "No puedes cambiar tu propio rol ni bloquearte.");
+            throw new DomainException("cannot-modify-self", "No puedes cambiar tu propio rol, bloquearte ni restablecer tu segundo factor.");
         }
 
         var user = await users.FindByIdAsync(id.ToString());
@@ -137,7 +157,7 @@ public sealed class AdminUsersService(UserManager<AppUser> users, AppDbContext d
     private static string Highest(IEnumerable<string> roles) => Ranked.FirstOrDefault(roles.Contains) ?? SystemRoles.Reader;
 
     private static AdminUserDto ToDto(AppUser u, IEnumerable<string> roles) =>
-        new(u.Id, u.Email ?? string.Empty, u.DisplayName, Highest(roles), u.EmailConfirmed, u.BlockedAt is not null, u.BlockedReason, u.CreatedAt, u.LastLoginAt);
+        new(u.Id, u.Email ?? string.Empty, u.DisplayName, Highest(roles), u.EmailConfirmed, u.BlockedAt is not null, u.BlockedReason, u.CreatedAt, u.LastLoginAt, u.TwoFactorEnabled);
 
     private static void Check(IdentityResult result)
     {

@@ -4,9 +4,16 @@ import { catchError, from, switchMap, throwError } from 'rxjs';
 
 import { AuthService } from './auth.service';
 
-/** Endpoints de sesión que no llevan Bearer (se autentican con la cookie o son públicos). */
+/**
+ * Endpoints de sesión que no llevan Bearer (se autentican con la cookie o son públicos). Cambiar la contraseña
+ * y gestionar la verificación en dos pasos van bajo /auth por la cookie, pero exigen además el Bearer.
+ */
 function isSessionEndpoint(url: string): boolean {
-  return url.startsWith('/api/v1/auth/') && !url.startsWith('/api/v1/auth/change-password');
+  return (
+    url.startsWith('/api/v1/auth/') &&
+    !url.startsWith('/api/v1/auth/change-password') &&
+    !url.startsWith('/api/v1/auth/mfa')
+  );
 }
 
 /**

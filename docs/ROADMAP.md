@@ -46,11 +46,17 @@ Documentación inicial, arquitectura, modelo de datos, identidad, roadmap.
 - Docker Compose de producción, Caddy con TLS, backups (`pg_dump` programado + retención + prueba de restauración), rotación de logs, despliegue en servidor propio, revisión de seguridad (ASVS L2), documentación de operación.
 **Aceptación:** checklist de "criterios de finalización" del brief completo; restauración de backup probada; sin secretos en el repo; revisión de seguridad documentada.
 
+## M10 — Preparación del lanzamiento
+- Cierre de los hallazgos de la revisión de seguridad que no dependen del servidor: verificación en dos pasos (TOTP) obligatoria para la mesa (A1), anonimización de la auditoría al borrar una cuenta (A2) y Caddy sin root (A3). A4 (TLS a PostgreSQL) queda como riesgo aceptado.
+- Modelo de IA configurable de forma global para lanzar con coste mínimo (Haiku 5.5) y purga automática de `daily_usage` (13 meses).
+- El despliegue en el servidor queda para el final, por decisión del propietario.
+**Aceptación:** suites de backend y frontend verdes; segundo factor probado por API, interfaz y E2E; anonimización probada contra PostgreSQL real; Caddy comprobado sin capacidades.
+
 ## Dependencias entre hitos
 
 ```
 M0 → M1 → M2 ─┐
-         └→ M3 → M4 → M7 → M8 → M9
+         └→ M3 → M4 → M7 → M8 → M9 → M10
               M1 → M5 → M6 ┘
 ```
 M2 puede avanzar en paralelo a M3. M5–M6 dependen solo de M1 y del modelo de artículos (definido en M4 a nivel de lectura; M6 completa el modelo editorial).

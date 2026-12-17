@@ -101,6 +101,7 @@ services:
       Ingestion__ContactUrl: ${INGESTION_CONTACT_URL:?Falta INGESTION_CONTACT_URL}
       # IA (solo el Worker). Disabled por defecto: no se llama a nadie hasta configurarla y aprobar presupuesto.
       AI__Provider: ${AI_PROVIDER:-Disabled}
+      AI__Model: ${AI_MODEL:-claude-opus-5-5}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       AI__Budget__DailyUsd: ${AI_BUDGET_DAILY_USD:-5}
       AI__Budget__MonthlyUsd: ${AI_BUDGET_MONTHLY_USD:-60}
@@ -113,8 +114,10 @@ services:
 
   web:
     <<: *hardened
-    # Caddy corre como root dentro del contenedor y solo necesita abrir los puertos 80 y 443.
-    cap_add: [NET_BIND_SERVICE]
+    # Caddy corre con el usuario 10001 y sin ninguna capacidad (ADR-037). Abre 80/443 porque, solo en el
+    # espacio de red de este contenedor, los puertos bajos dejan de ser privilegiados.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
     build: { context: ../frontend, target: web }
     image: merienel/web:local
     environment:

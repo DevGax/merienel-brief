@@ -1,13 +1,17 @@
 # Revisión de seguridad (OWASP ASVS 4.0.3, nivel 2)
 
 > Revisión del hito M9, 2026-12-17, sobre la rama `feature/m9-produccion`. Contrastada contra el código, las pruebas y un despliegue real del stack de producción en local (Caddy con TLS, `docker-compose.prod.yml`). No es una auditoría externa: es una revisión manual capítulo a capítulo con evidencia. Repetirla antes de cada cambio grande de autenticación, administración o despliegue.
+>
+> **Actualización M10 (2026-12-17, rama `feature/m10-lanzamiento`):** cerrados A1, A2 y A3; A4 queda como riesgo aceptado mientras la base esté en el mismo host.
 
 ## Resumen
 
 | Resultado | Cantidad |
 |---|---|
 | Hallazgos corregidos en M9 | 6 |
-| Hallazgos abiertos (riesgo aceptado o pendiente, con mitigación) | 4 |
+| Hallazgos abiertos en M9 (riesgo aceptado o pendiente, con mitigación) | 4 |
+| Cerrados en M10 | 3 (A1, A2, A3) |
+| Abiertos tras M10 | 1 (A4, riesgo aceptado) |
 | Dependencias con vulnerabilidades conocidas | 0 (NuGet y npm, 2026-12-17) |
 
 **Corregidos en M9:**
@@ -19,7 +23,13 @@
 5. **V10.3 — Sin escaneo de imágenes.** Trivy en CI, como contenedor fijado por digest, sobre las cuatro imágenes desplegadas (API, Worker, web y PostgreSQL). Falla con CRITICAL/HIGH que tengan arreglo publicado. Su primera ejecución encontró CVE altas en la imagen web (paquetes de Alpine y el binario oficial de Caddy, compilado con Go 1.27.3): la imagen actualiza los paquetes y compila Caddy desde su código con Go 1.27.5 y dependencias corregidas (`frontend/Dockerfile`). La imagen de PostgreSQL oficial traía busybox sin parchear y un `gosu` compilado con Go 1.24.6: se usa una derivada que actualiza los paquetes y recompila gosu con Go 1.27.5 (`deploy/postgres/Dockerfile`).
 6. **Documentación desalineada.** `SECURITY.md` §3 hablaba de un render HTML con sanitizador en servidor y §5 de «logs 30 días». Ninguna de las dos cosas es así; ver V5.3 y V7.1.
 
-**Abiertos:**
+**Cerrados en M10:**
+
+- **A1 — Segundo factor en la administración.** TOTP obligatorio para `Editor` y `Admin`; las políticas exigen el claim `amr=mfa` (ADR-035). Pruebas: `MfaTests` (7), `SettingsAndUsersTests` y la E2E del stack, que activa el segundo factor del Admin desde la interfaz.
+- **A2 — Auditoría con datos de cuentas borradas.** Función `app.anonymize_audit_subject` y trigger de fila que solo permite anonimizar (ADR-034). Pruebas: `AuditAnonymizationTests` y `DatabaseRoleTests`.
+- **A3 — Caddy como root.** Usuario 10001 sin ninguna capacidad; los puertos bajos se abren con un sysctl del contenedor (ADR-037). Comprobado en un contenedor aislado con la imagen base.
+
+**Abiertos (tabla de M9; su estado actual va arriba):**
 
 | # | Requisito | Hallazgo | Mitigación actual | Propuesta |
 |---|---|---|---|---|
@@ -52,7 +62,7 @@ Leyenda: ✅ cumple · ⚠️ cumple con riesgo aceptado · ❌ no cumple (abier
 | 2.2.3 Aviso de cambios | ✅ | Correo al cambiar o restablecer la contraseña |
 | 2.4 Almacenamiento de credenciales | ✅ | PBKDF2 de Identity; refresh tokens guardados como SHA-256 |
 | 2.5 Recuperación | ✅ | Token de un solo uso con caducidad (`EmailTokenLifespanHours`); respuesta no enumerable; revoca todas las sesiones |
-| 2.8 / 4.3.1 Segundo factor en administración | ❌ | A1 |
+| 2.8 / 4.3.1 Segundo factor en administración | ✅ | TOTP obligatorio para la mesa, con códigos de recuperación, antirrepetición y secretos cifrados (M10, ADR-035) |
 
 ### V3 Sesiones
 
@@ -73,7 +83,7 @@ Leyenda: ✅ cumple · ⚠️ cumple con riesgo aceptado · ❌ no cumple (abier
 | 4.1.3 Deny by default | ✅ | `EndpointAuthorizationTests` recorre todos los endpoints |
 | 4.2.1 IDOR | ✅ | Lectura, preferencias y exportación por el `sub` del token, nunca por un id del cliente |
 | 4.2.2 CSRF | ✅ | `SameSite=Strict` + cabecera `X-CSRF` en refresh y logout |
-| 4.3.1 Segundo factor en administración | ❌ | A1 |
+| 4.3.1 Segundo factor en administración | ✅ | Políticas `RequireEditor`/`RequireAdmin` con `amr=mfa`; 403 `mfa-required` (M10) |
 | 4.3.2 Sin listado de directorios ni metadatos | ✅ | `/openapi` da 401 en producción y Caddy no lo expone; rutas inexistentes dan 404 también a anónimos |
 
 ### V5 Validación, saneado y codificación
@@ -111,7 +121,7 @@ Leyenda: ✅ cumple · ⚠️ cumple con riesgo aceptado · ❌ no cumple (abier
 |---|---|---|
 | 8.1.1 Sin caché de datos sensibles | ✅ | `Cache-Control: private, no-store` en auth, `/me` y administración |
 | 8.2.2 Nada sensible en el almacenamiento del navegador | ✅ | Access token solo en memoria; nada de tiempo de lectura en el cliente |
-| 8.3 Datos personales | ⚠️ | Exportación y borrado de cuenta (RGPD). A2 sobre la auditoría. Las copias contienen datos personales: carpeta con permisos 700 y copias externas cifradas (`OPERATIONS.md` §5) |
+| 8.3 Datos personales | ✅ | Exportación y borrado de cuenta (RGPD). La auditoría se anonimiza al borrar la cuenta (M10, ADR-034). Las copias contienen datos personales: carpeta con permisos 700 y copias externas cifradas (`OPERATIONS.md` §5) |
 
 ### V9 Comunicaciones
 
@@ -156,7 +166,7 @@ Leyenda: ✅ cumple · ⚠️ cumple con riesgo aceptado · ❌ no cumple (abier
 | Req. | Estado | Evidencia |
 |---|---|---|
 | 14.1 Build y despliegue reproducibles | ✅ | Dockerfiles multietapa, Compose versionado, migraciones explícitas en el migrador |
-| 14.2 Dependencias y contenedores | ⚠️ | Raíz de solo lectura, `cap_drop: ALL`, `no-new-privileges`; API y Worker con UID 1654 y la copia con UID 70. A3 sobre Caddy |
+| 14.2 Dependencias y contenedores | ✅ | Raíz de solo lectura, `cap_drop: ALL`, `no-new-privileges`; API y Worker con UID 1654, la copia con UID 70 y Caddy con UID 10001 sin capacidades (M10) |
 | 14.3 Sin información de depuración | ✅ | Sin cabecera `Server`; `/openapi` y detalle de errores solo fuera de producción |
 | 14.4 Cabeceras HTTP | ✅ | CSP estricta, HSTS, `nosniff`, `X-Frame-Options: DENY`, COOP, `Referrer-Policy` y `Permissions-Policy` (E2E del stack y comprobación con TLS real) |
 | 14.5 Host y métodos | ✅ | Caddy solo atiende `SITE_ADDRESS`; `X-Forwarded-For` solo se acepta de la red interna |

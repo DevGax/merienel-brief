@@ -131,6 +131,11 @@ export class AdminApi {
     return this.post(`/users/${id}/block`, { reason });
   }
 
+  /** Quita la verificación en dos pasos (dispositivo perdido) y cierra todas sus sesiones. */
+  resetMfa(id: string): Promise<AdminUser> {
+    return this.post(`/users/${id}/mfa/reset`);
+  }
+
   unblock(id: string): Promise<AdminUser> {
     return this.post(`/users/${id}/unblock`);
   }
